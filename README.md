@@ -3,7 +3,7 @@
 A project to **statically recompile to C** Commandos 2: Men of Courage (Pyro Studios, 2001; v1.20, the one
 GOG sells), so it runs as native code on Windows 11 and on Macs with Apple silicon.
 
-**Early: the first training mission starts and takes orders on Windows and on Macs, with movies, sound and saves.
+**In progress: the first training mission starts and takes orders on Windows and on Macs, with movies, sound and saves.
 The Windows version has been played by hand once, briefly; the Mac version for a few minutes, and what that found has been fixed but only checked by scripts since.**
 
 > **No game files are included, and none are downloaded for you.** You need your own copy.
@@ -36,6 +36,7 @@ scaled to the window. A click on the big face at the bottom right shows or hides
 | Windows: wide missions | 1280x720 to 2560x1440 (F10, Mission picture, from the next start); checked by script in four missions, 1920x1080 and 2560x1440 also looked at by hand; the mouse wheel zooms (by script only) |
 | Windows: not checked | full screen and scaling, a mission to its end, every other mission |
 | Mac: works, checked by script (M4, macOS 26) | movies, menus, sound (measured, not listened to), the two training missions, the ten others start, quicksave and named saves, three saves made on a PC, scrolling at the edges in a window and in full screen, wide missions up to 2560x1440, zoom, split views, an even 25 pictures a second |
+| Mac: how hard the computer works (measured on an M4) | at worst two thirds of one core (Paris, 2560x1440, zoomed out as far as it goes), under a tenth of the graphics chip, up to 470 MB of memory |
 | Mac: played by hand | a few minutes; the mouse did not work in the wide missions, which is fixed but not yet played again |
 | Mac: not checked | binoculars, a mission to its end |
 | Multiplayer | works by script between two games on one PC, between two and three on one Mac, and between the Mac version and the Windows version, either of them as the host (run under Wine and CrossOver on the same Mac), also with a wide picture; **not yet tried between two computers**. Every player must pick the same line, LAN or Internet. On Windows it uses the optional feature DirectPlay, or a DirectPlay of our own (`--dplay ours`), which also plays with the original game code and Microsoft's DirectPlay; the Mac uses ours. `--check` (every player) says in the log whether the missions stay the same |

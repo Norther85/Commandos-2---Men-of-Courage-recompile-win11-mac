@@ -10,7 +10,7 @@
       "sha1": "7b3eb230100544efe3876851e32845695159c1c6"
     }
   ],
-  "status": "exploring",
+  "status": "in-progress",
   "targets": ["Windows", "macOS"],
   "toolchain": "Pcrecomp",
   "approach": "Static x86-to-C recompilation of the game's exe, with a native host",

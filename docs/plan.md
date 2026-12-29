@@ -244,6 +244,7 @@ trackpad, looking through binoculars, the close button, the sound by ear, a miss
 | Movies | the game's own Indeo 5 files play, through ffmpeg: no converted copies |
 | Sound | in 33 of 35 s of the smoke test, loudest -9 dBFS; no gaps but while a mission loads |
 | Speed | 40.0 ms from picture to picture (5% to 95%: 40.0). The game works 5.8 of them in Training Camp 1, 1.4 to 2.2 in the others, 5.0 at 2560x1440; 14% of a core. In a window with FSR 8 to 9 ms, 25% |
+| Load, the heaviest case found | "Is Paris Burning?" at 2560x1440, zoomed out as far as it goes and scrolling: two thirds of one of an M4's ten cores (25 of each 40 ms are work), 2.5% of the graphics chip, 340 MB, 4.5 W. In full screen, 1920x1080 made larger by FSR: half a core, 9% of the graphics chip, 470 MB. The main menu 13% of a core, the in-game menu 44%. After it all the program was back at 320 MB, and macOS gave no heat warning. In a real window, a second at a time, with the counters macOS keeps for each program |
 | Missions | all 12 start; in the training camps commandos take orders |
 | Mouse | in a mission of 1920x1080, in a window and in full screen: the pointer is where the mouse is, and all four edges scroll (hidden, through the window's own code). The real app holds the mouse in the picture, in both; no menu bar or Dock comes up at the edges of the full screen |
 | Wide picture | 1920x1080 and 2560x1440, zoom with the wheel (`wheel N`) |
