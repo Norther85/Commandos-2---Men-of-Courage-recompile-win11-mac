@@ -64,6 +64,9 @@ static uint32_t data(uint32_t dev, dod_t *buf, uint32_t *io, uint32_t flags) {
     return call("IDirectInputDeviceA::GetDeviceData", 5, a);
 }
 
+static int g_relative = -1;
+static void relative_told(int on) { g_relative = on; }
+
 int main(void) {
     recomp_host_init();
     uint32_t *out = (uint32_t *)hle_alloc(4);
@@ -111,6 +114,26 @@ int main(void) {
     *io = 16;
     ok("a key down and up", data(keyboard, buf, io, 0) == 0 && *io == 2 &&
        buf[0].ofs == 0x1E && (buf[0].data & 0x80) && buf[1].ofs == 0x1E && !(buf[1].data & 0x80));
+
+    /* the movement alone: for an exclusive mouse, for a shared one where the host says so */
+    hle_input_relative_hook = relative_told;
+    uint32_t shared[3] = { mouse, 0, 0x6 /* DISCL_NONEXCLUSIVE | DISCL_FOREGROUND */ }, exclusive[3] = { mouse, 0, 0x5 };
+    call("IDirectInputDeviceA::Unacquire", 1, &mouse);
+    call("IDirectInputDeviceA::Acquire", 1, &mouse);
+    ok("an exclusive mouse", g_relative == 1);
+    call("IDirectInputDeviceA::Unacquire", 1, &mouse);
+    ok("...let go", g_relative == 0);
+    call("IDirectInputDeviceA::SetCooperativeLevel", 3, shared);
+    call("IDirectInputDeviceA::Acquire", 1, &mouse);
+    ok("a shared one leaves the pointer", g_relative == 0);
+    call("IDirectInputDeviceA::Unacquire", 1, &mouse);
+    hle_dinput_shared_moves = 1;
+    call("IDirectInputDeviceA::Acquire", 1, &mouse);
+    ok("...or takes it", g_relative == 1);
+    call("IDirectInputDeviceA::Unacquire", 1, &mouse);
+    ok("...until it is let go", g_relative == 0);
+    hle_dinput_shared_moves = 0;
+    call("IDirectInputDeviceA::SetCooperativeLevel", 3, exclusive);
 
     if (fails) { printf("dinput_selftest: %d failed\n", fails); return 1; }
     printf("dinput_selftest: ok\n");

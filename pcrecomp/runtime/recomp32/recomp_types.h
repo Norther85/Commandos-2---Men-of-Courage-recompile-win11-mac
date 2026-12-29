@@ -24,6 +24,9 @@
 #include <string.h>
 #include <stdio.h>
 #include <math.h>
+#ifdef RECOMP_X87_MATH
+#include "x87math.h"    /* sin, cos, atan2 ... of our own in the lifted code: the same on every system */
+#endif
 
 #ifdef _MSC_VER
 #include <intrin.h>
@@ -1163,9 +1166,13 @@ static inline double fp_round_cw(double v, uint16_t cw) {
 }
 #define fp_to_int(v) fp_round_cw((v), _fpu_cw)
 
-/* fistp qword: the exact shadow while st0 is still the value fild loaded. */
+/* fistp qword: the exact shadow while st0 is still the value fild loaded. What does not
+ * fit (and infinity, and NaN) is 0x8000000000000000 on x86, so 0 in the 32 bits __ftol's
+ * callers take; an arm64 cast gives the nearest that fits, -1 there. */
 static inline int64_t fp_st0_to_i64(double v0, int64_t shadow, uint16_t cw) {
-    return (v0 == (double)shadow) ? shadow : (int64_t)fp_round_cw(v0, cw);
+    if (v0 == (double)shadow) return shadow;
+    v0 = fp_round_cw(v0, cw);
+    return v0 >= -9223372036854775808.0 && v0 < 9223372036854775808.0 ? (int64_t)v0 : INT64_MIN;
 }
 
 /* The 80-bit extended format, for `fld/fstp xword`. The model's stack is

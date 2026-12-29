@@ -108,13 +108,17 @@ static void axes(const dev_t_ *d, int *x, int *y) {
     if (d->absolute) hle_input_position(x, y); else hle_input_raw(x, y);
 }
 /* A relative mouse held exclusively: the host gives movement alone, as
- * Windows does (the desktop's pointer stops at an edge; the mouse does not). */
+ * Windows does (the desktop's pointer stops at an edge; the mouse does not).
+ * Shared ones the same where the host says so (hle_dinput_shared_moves):
+ * Commandos 2 takes a shared mouse only while it needs nothing but the
+ * movement, to look around. */
+int hle_dinput_shared_moves;
 static void relative(void) {
     int on = 0;
     for (int i = 0; i < MAX_DEV; i++) {
         if (!g_devs[i]) continue;
         dev_t_ *d = (dev_t_ *)hle_ptr(MEM32(g_devs[i] + 8));
-        if (d->kind == MOUSE && d->acquired && d->exclusive && !d->absolute) on = 1;
+        if (d->kind == MOUSE && d->acquired && (d->exclusive || hle_dinput_shared_moves) && !d->absolute) on = 1;
     }
     static int was = -1;
     if (on != was && hle_input_relative_hook) hle_input_relative_hook(on);

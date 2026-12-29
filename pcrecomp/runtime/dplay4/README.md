@@ -5,8 +5,10 @@ Microsoft's sends, so the original Windows game can be the other player.
 
 | File | What |
 |---|---|
-| `dp4.c`, `dp4.h` | the whole of it: sockets, a network thread, a plain C interface; written for Windows, macOS and Linux (only Windows is built and tested so far) |
+| `dp4.c`, `dp4.h` | the whole of it: sockets, a network thread, a plain C interface; built and tested on Windows and macOS; written for Linux too, never built there |
 | `dp4com.c`, `dp4com.h` | the same as `IDirectPlay4A` and a small `IDirectPlayLobby3A` for a 32-bit Windows program (`dp4_com_class`) |
+| `dp4hle.c`, `dp4hle.h` | the same for a program lifted for macOS or Linux (`win32hle`): `dp4_hle_register()`, and `dp4_hle_LobbyCreateA` for `dplayx.dll#4` |
+| `tests/dp4posix.c` | macOS and Linux: a host and two players in one program, every byte checked |
 | `tests/dp4test.c` | a host and players that check every byte; `ours` or `ms` on each side |
 | `tests/dp4tap.c` | writes down what Microsoft's DLL sends |
 

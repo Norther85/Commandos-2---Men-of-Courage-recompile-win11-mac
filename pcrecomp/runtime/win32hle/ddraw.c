@@ -404,7 +404,12 @@ static void dd_GetScanLine(void) { if (A32(1)) MEM32(A32(1)) = (hle_ticks_ms() *
 static void dd_GetVerticalBlankStatus(void) { if (A32(1)) MEM32(A32(1)) = (hle_ticks_ms() % 16) == 0; RET(DD_OK, 2); }
 static void dd_Initialize(void) { RET(DD_OK, 2); }
 static void dd_RestoreDisplayMode(void) { RET(DD_OK, 1); }
-static void dd_SetCooperativeLevel(void) { if (trace()) fprintf(stderr, "[ddraw] SetCooperativeLevel(0x%X)\n", A32(2)); RET(DD_OK, 3); }
+static void dd_SetCooperativeLevel(void) {               /* (this, window, flags): DDSCL_FULLSCREEN is 1, DDSCL_NORMAL 8 */
+    uint32_t fl = A32(2);
+    if (trace()) fprintf(stderr, "[ddraw] SetCooperativeLevel(0x%X)\n", fl);
+    if (fl & 9u) hle_set_full_window(fl & 1u ? A32(1) : 0);
+    RET(DD_OK, 3);
+}
 static void set_mode(int w, int h, int bpp) {
     g_mode_w = w, g_mode_h = h, g_mode_bpp = bpp, g_mode_set = 1;
     hle_set_screen_size(w, h);

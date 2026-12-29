@@ -8,7 +8,8 @@ pictures looked at by Claude).
 The user played it by hand in a window on 2026-12-28: "game works, video works, audio works, all works except"
 hiccups and lost pictures, from the menu into the mission. Fixed (below), and confirmed by the user on 2026-12-29: "game is running smooth".
 The log of that run (`--pace`) has no late picture outside loading (up to 1.4 s).
-No Mac port.
+**The Mac version is made** (2026-12-29) and checked by script. The user's first try by hand, the same day, found two faults of the mouse; both are
+fixed, and the fix is checked by script only: see "The Mac port".
 
 | What | Result | Evidence |
 |---|---|---|
@@ -34,7 +35,9 @@ full screen, F10 menu, the real mouse, CD-less paths on another machine.
 1. By hand: full screen, a whole mission, the missions after it.
 2. The wide picture is made, see "Wide picture". Left: wider than 16:9, which the user put aside.
 3. Multiplayer: works by script on one PC, see "Multiplayer". Left: two PCs, by hand, a whole mission, save and load.
-4. The Mac port: `docs/mac-port.md` has the steps, what is missing and what to watch.
+4. The Mac port is made. Left: the user's second try (the mouse), a mission to its end, and a Mac with a real PC (`docs/mac-port.md`).
+5. **On the PC: build once more** (`build.cmd`), then the first three lines of "Multiplayer" again. The lifted code now takes sin, cos and
+   the like from `x87math.c` there, too (below). That was written on the Mac and **has not been built or run on Windows**.
 
 ## What already exists
 
@@ -91,7 +94,28 @@ Local fixes in `pcrecomp/` (for the other projects and upstream):
   game never waits in `native32_dd_flush`; a lock of the primary is not a new picture. See "Hiccups" below. Other games
   that use `native32_dd_fps(60)`, lock the primary and look at their messages often may have the same fault.
 
- The host started from Robin Hood's `host.c`, with the window and
+For the Mac port (2026-12-29; also for the other projects):
+
+- `win32hle/dsound.c`: `IDirectSoundNotify`. The game's streams ask for it; without it the program crashed as the main menu opened. The
+  mixer marks the places it has read past, and the thread that waits for the events signals them (`hle_wait_poll`, `kernel32.c`), as
+  only one thread at a time runs lifted code. Test in `dsound_selftest.c`.
+- `win32hle/screen.c`: `hle_screen_at_once`, for a game that keeps its own time ("The pointer was a picture late" below); the trace says
+  how long a change waited to be shown.
+- `win32hle/apphost.c`: `wheel N` in `--control`. With `--data DIR` the app's log is in DIR too, so a test leaves the player's alone.
+- `win32hle/user32.c`, `ddraw.c`: the window a game gives DirectDraw for the full screen covers it in every mode, wherever the game had put
+  it, as on Windows ("The mouse was lost" below). Before, only a window that already covered the old mode grew with the next one. Test in
+  `ddraw_selftest.c`.
+- `win32hle/dinput.c`: `hle_dinput_shared_moves`, for a game that takes a DirectInput mouse that is not exclusive only while it hides the
+  pointer: then it gets the movement alone, and no screen edge stops it. Off without it. Test in `dinput_selftest.c`.
+- `win32hle/screen.c`: `point X Y` has its movement as well, so a hidden test can turn a view that takes only that.
+- `dplay4/dp4.c` builds on macOS (`link` is a function there). New: `dp4hle.c`, the COM objects for `win32hle`, and `tests/dp4posix.c`.
+- `recomp32/x87math.c`, new, with `RECOMP_X87_MATH` in `recomp_types.h`: sin, cos, tan, atan2, log and powers of 2 for lifted code, the
+  same on every system. Without the define nothing changes.
+- `recomp32/recomp_types.h`, `fp_st0_to_i64`: a number that does not fit (or infinity, or NaN) becomes 0x8000000000000000, as on x86. A
+  cast on Apple silicon gave the nearest that fits, so -1 instead of 0 in the 32 bits a program takes. Any arm64 port has this.
+- `tools/macport/macport.py`: a program that uses DirectPlay counts as a network game, so macOS can say why it asks for the local network.
+
+The host started from Robin Hood's `host.c`, with the window and
 pointer handling of Commandos Ammo Pack and the sound fix of The Longest Journey.
 
 ## Lift
@@ -144,6 +168,10 @@ Training Camp 1 first. From the start to a commando under orders in Training Cam
 Esc three times (2 s apart), `click 319 194`, `click 220 117`, `click 308 465`, `click 120 103`, `click 318 463`, 5 s, Esc,
 `rclick 80 298`, `dclick 300 380`. In the in-game menu (Esc): quickload 170, quicksave 210, load 290, save 330 (x 314); OK in
 the question is 238 267. These are for 640x480.
+
+The number keys choose a commando, too: 1 in The Giant in Haiphong; 8 in Night of the Wolves, where 1 to 7 did nothing. A click on
+the big face (2530 1400 at 2560x1440) then brings the portraits; before anybody was chosen it did nothing. Both README pictures of the Mac
+were made that way, hidden, with `--size 2560x1440`.
 
 ## Commandos' portraits at the top left: off at every mission start (2026-12-29)
 
@@ -198,8 +226,102 @@ effect: the key as a message (posted, or given to the window's procedure), throu
 Tested hidden at 640x480, 1920x1080 and 2560x1440 (`wheel N` in `--control`); a real wheel: not yet.
 
 Known: at 2560x1440 the buttons and panels are small (they are drawn 1:1). Training Camp 1 is a map of about 1050x725: black around
-it until zoomed in. The 3D view from the top of the Eiffel tower (save 72) shows the ends of its backdrop left and right. Wider than 16:9:
+it until zoomed in. The 3D view from the top of the Eiffel tower (save 72) shows the ends of its backdrop, and stays so ("The Mac port"). Wider than 16:9:
 2560x1080 and 3440x1440 no longer crash, but were not looked at again after the last fix; the user put them aside.
+
+## The Mac port (2026-12-29)
+
+`commandos2-recomp/mac/port.c` on `pcrecomp/runtime/win32hle`; `build-mac.sh` makes the app. Mac mini M4, macOS 26.5. **Everything here was
+checked by script** (hidden, or in a window). The user played it for a few minutes by hand on 2026-12-29, in a window and in full screen, and found
+the mouse unusable in both ("The mouse was lost" below); after the fix it was not played yet. **Not checked: the mouse by hand since then, the wheel, a
+trackpad, looking through binoculars, the close button, the sound by ear, a mission to its end, a Mac with a real PC.**
+
+| What | Result |
+|---|---|
+| Lift on the Mac | 0 errors, the same C as on Windows but for the line ends; 5 minutes |
+| `build-mac.sh --smoke` from nothing | 8.5 minutes; the app is 2.1 GB, copied without taking space on the same disk |
+| Imports | all 208 answered |
+| Movies | the game's own Indeo 5 files play, through ffmpeg: no converted copies |
+| Sound | in 33 of 35 s of the smoke test, loudest -9 dBFS; no gaps but while a mission loads |
+| Speed | 40.0 ms from picture to picture (5% to 95%: 40.0). The game works 5.8 of them in Training Camp 1, 1.4 to 2.2 in the others, 5.0 at 2560x1440; 14% of a core. In a window with FSR 8 to 9 ms, 25% |
+| Missions | all 12 start; in the training camps commandos take orders |
+| Mouse | in a mission of 1920x1080, in a window and in full screen: the pointer is where the mouse is, and all four edges scroll (hidden, through the window's own code). The real app holds the mouse in the picture, in both; no menu bar or Dock comes up at the edges of the full screen |
+| Wide picture | 1920x1080 and 2560x1440, zoom with the wheel (`wheel N`) |
+| Saves | quicksave and quickload, a named save after a new start, three saves made on a PC (68, 71 and 72 of the pack) |
+| Keys | F3 to F6 split views; the key left of 1 hides the panel and brings it back |
+| The app itself | starts from its bundle, movie and main menu; writes only to its own folder |
+
+**Several games on one Mac**, Training Camp 2, orders from every player, `--check` on all: 0 turns different each time.
+
+| Games | Turns compared |
+|---|---|
+| two, LAN | over 500 |
+| 1920x1080 and optimised with 640x480, not optimised, Apple's maths | over 500 |
+| three, LAN, a commando each | over 500 |
+| two, Internet, the address typed | over 500 |
+
+**A Mac with the Windows program**, on the same Mac under Wine 11 and CrossOver 26.2: the `commandos2.exe` built on the PC on 2026-12-29 at
+12:58, so with Microsoft's sin and cos, not yet `x87math.c`'s; the 32-bit code runs through Rosetta. "Original" is the game's own machine
+code (`--native`), in our program for its window, sound and files. Training Camp 2, LAN, the last time with the Mac version as it was after
+the mouse fix (two Macs again as well: over 750, all the same):
+
+| Host | Player | DirectPlay on the Windows side | Turns compared |
+|---|---|---|---|
+| Mac | recompiled | ours, Wine | over 750, all the same |
+| Mac | original | ours, Wine and CrossOver | over 750, all the same |
+| recompiled | Mac | ours, Wine and CrossOver | over 500, all the same |
+| Mac | original | **Microsoft's**, CrossOver | over 750, all the same |
+| original | Mac | **Microsoft's**, CrossOver | over 500, all the same |
+| Mac | recompiled | **Microsoft's**, CrossOver | over 750, all the same |
+| recompiled | Mac | **Microsoft's**, CrossOver | over 500, all the same |
+
+Microsoft's is what a PC uses without `--dplay ours`. It came from the DirectX 9 installer of another game (`dxnt.cab`: `dplayx.dll` and
+`dpwsockx.dll` 5.3.1.904, `dpmodemx.dll`, `dplaysvr.exe`), in a bottle's `syswow64`, with `--dll dplayx,dpwsockx,dpmodemx=n`. With it the
+connection menu has a line more, "IPX (N/A)" on top, so LAN is at `220 144` there and not at `220 121`.
+
+Orders came from both players each time, and the men are in the same places in both pictures. What that does not show: a real PC's
+processor (its own fsin and fcos, for the original code), a real network, and more than a minute of play.
+
+**CrossOver's own DirectPlay cannot be the other player** (`--dplay ms` there): it finds the Mac's game and is in its lobby, but its SendEx
+answers 0x80004001, not implemented, to the guaranteed messages this game sends. So the untouched original plays with nobody there unless it
+gets Microsoft's files.
+
+The Mac's search for games goes out on the real network as well: a listener on UDP 47624 heard it through the Wi-Fi, sent to
+255.255.255.255 and to the network's own broadcast address.
+
+A player who leaves: the others get the game's "Connection lost" and are back in the main menu. DirectPlay alone (`dp4posix`): 400 messages of 8
+to 12000 bytes from each of two players, every byte checked, 0 wrong, 1.3 ms there and back; with 10% of the packets lost 0 wrong, 12 ms.
+
+Findings:
+
+- **The pointer was a picture late.** Once a step 0x0090ACD0 moves the pointer on the primary itself, 1.5 ms after the picture. The toolkit
+  kept to 60 pictures a second and left a change that soon after the last one for the next look at the messages: 40 ms late.
+  `hle_screen_at_once` shows it at once: 0 ms.
+- **The mouse was lost** (found by the user: no scrolling at the edges in a window, in full screen the pointer "under the game" and no control).
+  The game puts its window at 1,0 with 640x480 and gives it to DirectDraw, which on Windows makes it cover the screen in every mode. The
+  toolkit left it as it was. 0x0040EE90 takes the mouse only inside its own window, so in a mission of 1920x1080 there was one only in the
+  top left 640x480, and in one of 1024x768 as well: no pointer, no orders and no edges anywhere else. `hle_set_full_window` does what Windows does.
+- **The mouse is held in the picture**, as a full screen holds it on Windows: the view scrolls while the pointer is on the outermost pixel,
+  and a free mouse only passes that on its way out, or stands on the black bars. Ctrl+Cmd, Cmd+Tab or "Let go of the mouse" in the
+  settings let go, a click takes it back.
+- **Looking through binoculars, a scope or a window**, the game takes a shared DirectInput mouse (0x00410CF0) and gives it back later with
+  the pointer where it was (0x00410D20): `hle_dinput_shared_moves`. Checked by making the game believe it (0x0059D1D0): taken, given back, the
+  pointer is there again. Not with real binoculars.
+- **The black corners in the view from the Eiffel Tower** ([72] of the pack) stay: the game is built that way (the user, 2026-12-29). Paris is
+  painted on a drum round the tower, the last 48 faces of `PAT00.MBI`, and the painting just fills 1024x768. The original's own code
+  (`--native`, in CrossOver) shows the same black at its 1280x1024. By the models, no other of the 354 inside views fills 1024x768 all round and a
+  bigger picture not. If it is ever wanted: 0x00634330 takes every new position and zoom of a view, and holding the zoom there at 1.56 or
+  more (1920x1080; 2.08 at 2560x1440) left no black at any angle, with the tower that much bigger. Tried and taken out again: `work/tower-zoom`.
+- **The first start took 20 s.** The game draws 500 pictures under "Measuring performance" and takes the mean of what each cost, the wait
+  left out (0x00454A34). On the Mac `sub_00415140` does not wait meanwhile (`[[0x00B58488]+0xEC] == 1`): a second. `COMM2.CFG` is the same
+  with and without. Windows still waits.
+- **Main loop**: 0x004024A0; the mouse is asked at 0x0040EE90; step 0x004523D0; drawing 0x004526F0, which ends with the wait; show
+  0x00422220.
+- The menus' moving parts (0x00493680, 0x004E0EE0, 0x004E1990) show their pictures without any wait. Not looked at on a display yet.
+- A window that opens while the screen is locked cannot go to full screen and is not the active one. That is macOS, not the port.
+
+Tests: `tools/mac_drive.py` in `commandos2-recomp/` (hidden runs; `--pair` for two games, `-join EXE` or `-host EXE` for a Windows build under
+Wine), on the program's own `--headless --data DIR --control FILE` (`pcrecomp/docs/MACOS.md`).
 
 ## Multiplayer (2026-12-29)
 
@@ -225,7 +347,8 @@ three or more players, a whole mission, quicksave and quickload, chat, a player 
 
 ### A Mac with a PC
 
-Looks possible. Point 1 is made, on Windows (below); the rest is not. The model is Dungeon Siege (DS, `docs/directplay.md`): its Mac version has a DirectPlay of its own
+All three points are made (2026-12-29): two and three games on one Mac play together, and so do the Mac version and the Windows program under
+Wine on that Mac ("The Mac port"). **A real PC is not tried yet.** This is what was needed; the model is Dungeon Siege (DS, `docs/directplay.md`): its Mac version has a DirectPlay of its own
 that sends the same packets as Microsoft's, so the **unmodified Windows game** plays with it. (There the Windows side ran in CrossOver;
 a real PC was still to be tried.) Needed here, besides the Mac port:
 
@@ -241,9 +364,14 @@ a real PC was still to be tried.) Needed here, besides the Mac port:
 2. **The same arithmetic on both.** This DS did not have to solve in full: there the host tells the others where everything is. Here
    each game computes the mission itself, so every sum has to be equal to the last bit. DS's fault (single precision, rounded towards
    zero: `fp_set_cw`) is not expected here: the only control words seen set are the C runtime's own, for a moment, else 0x027F.
-   Open: sin, cos and atan2 (some 660 to 800 uses each), which macOS may round differently. First measure on a Mac, over many values,
-   then replace them on both sides if they differ. The unmodified Windows game uses the processor's own fsin, fcos and fpatan, so
-   against that one ours must give the same results as the processor.
+   sin, cos and atan2 (some 660 to 800 uses each) do differ. Measured on the Mac against exact results (mpfr), 300,000 numbers of each
+   kind: Apple's sin and cos are not the nearest double in 4% (5 to 7% for whole degrees), atan2 in 1.8%, tan in 41%; always in the last
+   place, never enough to change a float. So both sides now use one implementation, `pcrecomp/runtime/recomp32/x87math.c`: only + - * / of
+   doubles, some 70 bits good, pi with the processor's 66 bits, rounded as the processor's results are. It is what a processor with
+   perfectly rounded 64 bits gives in all but 19 of some 6 million numbers tried (atan2 of points farther apart than a game's); sin, cos and
+   tan of more than 2^63 give NaN. The same checksums from Apple silicon and from an Intel build, optimised or not (`x87math_selftest.c`; on a PC it also asks the processor itself).
+   20 to 60 ns a call, not to be seen in a mission's time. It is a precaution: a game with Apple's functions and one with ours stayed the
+   same for 500 turns, and so did ours with Microsoft's and with the original code's.
 3. A check that compares the two missions while playing. Made: `--check`, below.
 
 ### Our own DirectPlay 4 (2026-12-29)

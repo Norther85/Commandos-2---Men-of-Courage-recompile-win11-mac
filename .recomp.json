@@ -11,6 +11,7 @@
     }
   ],
   "status": "exploring",
+  "targets": ["Windows", "macOS"],
   "toolchain": "Pcrecomp",
   "approach": "Static x86-to-C recompilation of the game's exe, with a native host",
   "maintainers": [
@@ -19,5 +20,5 @@
       "link": "https://github.com/Norther85"
     }
   ],
-  "notes": "Windows: boots; movies, menus, sound, the first training mission and saves work. Played by hand briefly. A few other missions start and take orders, wide pictures up to 2560x1440 and multiplayer on one PC work, by script. No Mac port yet."
+  "notes": "Commandos 2 as a native program for Windows 11 and for Macs with Apple silicon, made on your own computer from your own GOG copy by one script; no game files are included. 45,803 functions recompile to C with 0 lift errors. Works on both, checked by script: movies, menus, sound, the first training mission, saves, and missions in up to 2560x1440. On the Mac all 12 missions start. Multiplayer works by script, also between the Windows and the Mac version, so far on one computer. Played by hand only briefly; no mission to its end yet."
 }

@@ -56,6 +56,7 @@ static SDL_Rect g_dst;                                   /* where the picture is
  * into it and says where its picture is (hle_screen_gl_picture), so the
  * mouse maps as it does onto a scaled DirectDraw frame. */
 int hle_screen_gl;
+int hle_screen_at_once;
 SDL_Window *hle_screen_sdl_window(void) { return g_win; }
 static int g_src_w, g_src_h;                            /* the picture last shown: what the window maps to */
 void hle_screen_gl_picture(int src_w, int src_h, int x, int y, int w, int h) {
@@ -279,14 +280,16 @@ int hle_screen_pointer(int *x, int *y) {
     return 1;
 }
 void hle_screen_point(int x, int y) {
-    int ww, wh;
+    int ww, wh, dx, dy;
     if (!g_win) return;
+    dx = SDL_AtomicGet(&g_point_on) ? x - SDL_AtomicGet(&g_point_x) : 0, dy = SDL_AtomicGet(&g_point_on) ? y - SDL_AtomicGet(&g_point_y) : 0;
     SDL_AtomicSet(&g_point_x, x), SDL_AtomicSet(&g_point_y, y), SDL_AtomicSet(&g_point_on, 1);
     SDL_GetWindowSize(g_win, &ww, &wh);
     if (x < 0 || y < 0 || x >= ww || y >= wh) return;    /* the window hears of it only while it is over it */
     SDL_Event e;
     SDL_zero(e);
     e.type = SDL_MOUSEMOTION, e.motion.windowID = SDL_GetWindowID(g_win), e.motion.x = x, e.motion.y = y;
+    e.motion.xrel = dx, e.motion.yrel = dy;              /* for a mouse in relative mode */
     SDL_PushEvent(&e);
 }
 void hle_screen_tap(int down) {
@@ -385,6 +388,8 @@ static void save_shown(void) {
         fprintf(stderr, "[screen] %s: %s\n", g_shown_file, SDL_GetError());
     SDL_FreeSurface(s);
 }
+static int g_changed;                                      /* the primary, since the last present; when first */
+static uint32_t g_changed_at;
 /* flip: the game flipped, and this frame is shown, paced (pace). */
 static void present(int flip) {
     const uint8_t *px;
@@ -396,7 +401,7 @@ static void present(int flip) {
     uint32_t now = hle_ticks_ms();
     g_src_w = w, g_src_h = h;
     if (!flip && seq == g_shown_seq && now - g_last_present < 250) return;
-    if (!flip && now - g_last_present < 15) return;
+    if (!flip && !hle_screen_at_once && now - g_last_present < 15) return;
     g_shown_seq = seq, g_last_present = now;
     if (hle_screen_frame_hook) hle_screen_frame_hook(px, w, h, pitch, bpp);
     if (!g_ren) return;
@@ -572,20 +577,22 @@ static void present(int flip) {
     SDL_RenderPresent(g_ren);
     if (flip) g_paced_back = SDL_GetPerformanceCounter();
     static int trace = -1;
-    static uint32_t t0, prev, shown, flips, worst, late;
+    static uint32_t t0, prev, shown, flips, worst, late, waited;
     if (trace < 0) trace = getenv("HLE_PRESENTTRACE") != NULL;
     if (trace) {                                         /* HLE_PRESENTTRACE: frames shown a second, and the longest wait */
         uint32_t t = hle_ticks_ms();
+        if (g_changed && now - g_changed_at > waited) waited = now - g_changed_at;
         if (prev && t - prev > worst) worst = t - prev;
         if (prev && flip && g_pace_hz && (t - prev) * (uint32_t)g_pace_hz > 1500u * (uint32_t)g_pace_k) late++;   /* held a refresh or more too long */
         prev = t, shown++, flips += flip != 0;
         if (!t0) t0 = t;
         else if (t - t0 >= 5000) {
-            fprintf(stderr, "[screen] %.1f frames shown/s (%u of them flips), longest gap %u ms; flips held %d of %d Hz, %u late\n",
-                    shown * 1000.0 / (t - t0), flips, worst, g_pace_k, g_pace_hz, late);
-            t0 = t, shown = flips = worst = late = 0;
+            fprintf(stderr, "[screen] %.1f frames shown/s (%u of them flips), longest gap %u ms, drawn at most %u ms before; flips held %d of %d Hz, %u late\n",
+                    shown * 1000.0 / (t - t0), flips, worst, waited, g_pace_k, g_pace_hz, late);
+            t0 = t, shown = flips = worst = late = waited = 0;
         }
     }
+    g_changed = 0;
 }
 
 /* Who shows the cursor. A DirectDraw game draws its own into the picture, so
@@ -1093,7 +1100,8 @@ static void warp(int x, int y) {
 }
 
 /* The game drew into the primary. On the window's thread, show it (present
- * keeps to 60 a second, except a flip, which is always shown), and keep the
+ * keeps to 60 a second, except a flip, which is always shown, or with
+ * hle_screen_at_once), and keep the
  * window's own events moving: a load
  * that does not pump for seconds would otherwise look hung to the desktop
  * (macOS's spinning cursor). The events wait in SDL's queue for the pump. */
@@ -1102,7 +1110,8 @@ static void primary_changed(void) {
     if (!g_ren || !pthread_equal(pthread_self(), g_video_thread)) return;
     uint32_t now = hle_ticks_ms();
     int flip = hle_dd_flipping();
-    if (!flip && now - g_last_present < 15) return;
+    if (!g_changed) g_changed = 1, g_changed_at = now;
+    if (!flip && !hle_screen_at_once && now - g_last_present < 15) return;
     if (now - last_events >= 100) SDL_PumpEvents(), last_events = now;
     present(flip);
 }

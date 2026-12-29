@@ -1,121 +1,79 @@
-# The Mac port: start here
+# The Mac port
 
-Written on the Windows machine on 2026-12-29, before moving to the Mac. Nothing of the port exists yet, and **nothing below was run on
-a Mac**: it comes from reading the code, `macport.py census` on Windows, and the Robin Hood port, which is the model.
+Made on 2026-12-29 on a Mac mini M4 with macOS 26.5, after the handoff that used to be in this file. **Everything was checked by script.
+The user's first try by hand found the mouse lost in wide missions; that is fixed, and not played again yet (section 4).** Results, measurements and findings are in `docs/plan.md`, "The Mac port"; the tool's guide is `pcrecomp/docs/MACOS.md`.
+What is left is in section 4.
 
-For Claude on the Mac: read `CLAUDE.md`, this file, then `docs/plan.md` (addresses, findings) and `pcrecomp/docs/MACOS.md`
-(the guide to the tool). Write what you find into `docs/plan.md`.
+## 1. Build
 
-## Where Windows stands
+`./build-mac.sh` in the repository's root, with GOG's installer given to it or in `cd/`, or a game already unpacked in `extract/`. It checks the Mac, unpacks the
+game, lifts the exe, builds, and makes `commandos2-recomp/build-mac/Commandos 2 - Men of Courage.app`. A second run redoes only what has
+changed. `--smoke` adds a short hidden run with a report, `--quick` leaves out the optimiser, `--relift` makes the C again.
 
-Playable by hand: movies, sound, menus, missions, saves, wide picture up to 2560x1440, zoom with the wheel. Multiplayer by script on one PC,
-with a DirectPlay 4 of our own that also plays with the original Windows game. Not tried: two PCs, a mission to its end.
-The commandos' portraits at the top left are off at every mission start, in the original too: a left click on the big face
-at the bottom right shows them. Do not take that for a fault.
+By hand, in `commandos2-recomp/`, once the script has run:
 
-## 1. What has to be on the Mac
+```bash
+ninja -C build-mac                                                   # after a change of mac/port.c or the toolkit
+python3 -I ../pcrecomp/tools/macport/macport.py smoke .              # hidden run and report (empties build-mac/smoke first)
+build-mac/commandos2 --game game --dry                               # are all imports answered?
+```
 
-- [ ] This repository.
-- [ ] `cd/setup_commandos_2_-_men_of_courage_1.20_(23265).exe` (1.59 GB). It is **not in git and must not be**: copy it by hand (USB
-      disk, shared folder), or download it again from your own GOG account. Never run it, only unpack it.
-- [ ] To try more missions: `patch/pc-commandos-2-men-of-courage-savegame.7z` (all missions open), by hand too. The 1.6 GB HD patch
-      is not needed.
-- [ ] Beside this folder, as references (read only): Robin Hood (RH) and Commandos Ammo Pack (CMD); Dungeon Siege (DS) for multiplayer.
-      `CLAUDE.md` has their full names; all at https://github.com/Norther85.
-- [ ] Xcode's command line tools, Homebrew, and with it innoextract. `macport.py doctor` names the rest.
+## 2. What is where
 
-`extract/`, `game`, `work/`, `src/recomp/gen` and the builds are made again on the Mac; do not copy them. `game` holds hard links on
-Windows. Its own `OUTPUT` has the saves: copy that one by hand if you want to go on playing from them (not tried on a Mac).
+| File | What |
+|---|---|
+| `commandos2-recomp/mac/port.c` | the whole host, on `pcrecomp/runtime/win32hle`: the wait, the size of the mission's picture, zoom with the wheel, the pointer, the registry, the network's log and check |
+| `commandos2-recomp/mac/macport.json` | what the tool has to know of the game: its files, and the smoke test's keys and times |
+| `commandos2-recomp/CMakeLists.txt`, `if(NOT WIN32)` | the Mac's part. `-ffp-contract=off`: else clang joins `a * b + c` into one step with one rounding, and the sums differ from a PC's |
+| `pcrecomp/runtime/dplay4/dp4hle.c` | the game's DirectPlay objects, on our own DirectPlay 4 |
+| `pcrecomp/runtime/recomp32/x87math.c` | sin, cos, atan2 and the like, the same on a Mac and a PC |
 
-## 2. The steps
+Unlike Windows:
 
-From `commandos2-recomp/`, with `V=../pcrecomp/.venv/bin/python` and `M="python3 -I ../pcrecomp/tools/macport/macport.py"`:
+- The movies are the game's own Indeo 5 files; no converted copies are made.
+- DirectPlay is always ours, there is no `--dplay`. There is no `--native` either: to ask "is it the lift or the game?", use Windows.
+- The game does not wait while it measures the machine on its first start: a second instead of 20.
+- The settings are in the top bar and behind Cmd+comma, and are kept in `commandos2.window` (`mission=` is the size of the picture).
+- Everything the game writes goes to `~/Library/Application Support/Commandos 2 - Men of Courage`, or to `--data DIR`.
 
-1. `$M doctor --fix`
-2. Unpack: `innoextract --gog --output-dir ../extract "../cd/setup_..."`. Then `game/` with these from `extract/`: `comm2.exe`, `DATA/`,
-   `DATA.PCK`, `DATA2.PCK`, and an empty `OUTPUT/`. `cp -Rc` makes copies on a Mac that take no space.
-3. `$V -I tools/rebase.py`, `$V -I tools/catalog.py`, `$V -I run_lift.py`. Expected: 45,803 functions, **0 lift errors**. The sha256 of
-   `comm2.exe` is checked by `rebase.py`. If `-I` breaks an import, look at how RH's `build-mac.sh` calls them.
-4. `$M init . --title "Commandos 2 - Men of Courage" --exe comm2.exe`: writes `mac/port.c`, `mac/macport.json` and a Mac branch in
-   `CMakeLists.txt`. Ours stops with "Windows only so far" when not on Windows: that line has to go. RH's `robin-recomp/CMakeLists.txt`
-   shows the finished branch.
-5. Write `mac/port.c` (section 3), then `$M build .`, the program with `--dry`, `$M smoke .`, `$M run .`, `$M app .`
+## 3. Testing
 
-First goal: the main menu with a picture and sound. Then Training Camp 1, then the wide picture, then `build-mac.sh`
-in the repository's root (from RH's), then multiplayer.
+- **`tools/mac_drive.py`** (in `commandos2-recomp/`; its first lines say how) makes hidden, silent runs that end themselves, with pictures and a log
+  in `work/runs/`. `--pair` plays two games against each other in Training Camp 2, orders from both, and compares every turn. With `-join EXE` or
+  `-host EXE` one of them is a PC's `build\commandos2.exe`, run under Wine without a window: the quickest check that a Mac and a PC still agree.
+- Hidden runs unless the player asks. By hand: `--headless --data DIR --control FILE`, and `SDL_AUDIODRIVER=dummy` for silence. A line added to FILE is
+  done at once: `click X Y`, `rclick X Y`, `move X Y`, `wheel N`, `key KEY`, `type TEXT`, `shot FILE`, `quit`; all of them are in `MACOS.md`.
+- **Never in the player's own data**: always with `--data`.
+- Also: `--size WxH`, `--pace` (how evenly the pictures come), `--net` (the players' messages), `--check` (are the missions the same).
+- The places to click are those of Windows (`docs/plan.md`, "How to test").
+- Two games on one Mac need nothing but a `--data` of their own. In the menus, at 640x480: Multiplayer `319 250`; LAN `220 121` (`220 144` with Microsoft's DirectPlay, which lists IPX first), or Internet
+  `220 143` with the address typed at `320 404`; the host Create `375 372`, the others Refresh `534 372` and the first game `150 117`, then Join
+  `308 465`; a mission `100 143`, Start `311 463`; the portraits `50 140`, `125 140`, `205 140`, Start `308 465`. A fresh player has only
+  Training Camp 1 in the list.
+- DirectPlay without the game: `pcrecomp/runtime/dplay4/tests/dp4posix.c`; the maths: `pcrecomp/runtime/recomp32/x87math_selftest.c`; win32hle:
+  `pcrecomp/runtime/win32hle/build_selftests.sh`.
+- A window opened while the Mac's screen is locked cannot go to full screen. That is macOS.
 
-## 3. What `mac/port.c` needs
+## 4. Left
 
-Everything special about this game is in `commandos2-recomp/src/runtime/host.c`, with the reasons in its comments.
+- [ ] By hand, **the mouse first**: the user's first try (2026-12-29) found it lost outside the top left 640x480 and off the picture. Fixed, checked by
+      script only ("The mouse was lost" in `docs/plan.md`). To try: scrolling at all four edges, in a window and in full screen; Ctrl+Cmd lets go of
+      the mouse, a click takes it back; binoculars, a scope, looking out of a window.
+- The black corners in the view from the Eiffel Tower stay as they are: the original has them, too, at 1280x1024 (`docs/plan.md`).
+- [ ] By hand: the wheel and a trackpad, full screen and back, the close button, how even the scrolling looks, the menus' moving parts
+      (they are drawn without any wait), a mission to its end.
+- [ ] Listening: the sound was only measured.
+- [ ] **On the PC, build again** (`build.cmd`). The lifted code takes its sin, cos and atan2 from `x87math.c` there as well now. That was written on
+      the Mac and has not been built on Windows. If it makes trouble, `-DCOMM2_X87_MATH=OFF` brings Microsoft's functions back.
+      In a 32-bit developer prompt in `pcrecomp\runtime\recomp32`: `cl /O2 x87math_selftest.c x87math.c`, then run it. It has to say
+      "the same as on other systems", and it says how often the processor's own instructions differ.
+- [ ] A Mac with that PC: Training Camp 2, both on the same line of the connection menu, both with `--check`. The log has to go on saying
+      "0 not". Windows' firewall and macOS both ask about the network: allow it. (The same with the Windows program under Wine and CrossOver on
+      the Mac, either of them as the host: done, all turns the same.)
+- [ ] A Mac with the original Windows game on a real PC. In CrossOver the original machine code with Microsoft's own DirectPlay stayed the same as
+      the Mac's, as player and as host (`docs/plan.md`). Left: the original takes sin and cos from the processor, and a real one was not measured.
 
-**Must be there, or it does not link or start**
-
-| What | Windows host | On the Mac |
-|---|---|---|
-| Seven bodies that are not lifted (`HOST_BODIES` in `run_lift.py`) | `sub_004212E0` (video log), `sub_00415140` (wait), `sub_004ECF30`, `4ECF80`, `4ECFD0`, `4ED010`, `4ED070` (size of the picture) | the same logic, guest memory through `MEM32`/`hle_ptr`. `sub_00415140` takes a float in ms and must **sleep**, not spin |
-| Registry `HKLM\SOFTWARE\Pyro\Comm2\1.0` | `registry_setup`: `DirCd` = `.\`, `DirIns` = the game's folder with `\` at the end | `.registry` in `port.c`; `$GAME` is the folder. Check the `\` at the end |
-| Imports nobody answers | Windows' own | `ChooseFontA`, `GetSaveFileNameA`, `CheckRadioButton` (probably only the programmers' dialogs: answer 0), `SetStretchBltMode`, `DPLAYX.dll#4` (only for multiplayer) |
-
-The census says 7 are missing. `COMCTL32#17` and `DSOUND#1` are two of them, but `advapi32.c` and `dsound.c` do answer them: by
-reading, the census only misses the names. `--dry` will tell.
-
-**Movies.** The game opens Indeo 5 files (`DATA\WOFIP\*.pop`) through AMMultiMediaStream. `win32hle/amstream.c` (CMD's) does that with
-ffmpeg, which has an Indeo 5 decoder of its own. So the converted copies (`tools/movies.py`) are **probably not needed on the Mac**:
-try the originals first. If they fail, use the copies and swap the path as `shim_MultiByteToWideChar` does.
-
-**DirectDraw 7, 16 bits.** `win32hle/ddraw.c` has it (RH's, tested there), though the census still calls it a gap: its list is old. The game
-shows a picture with one Blt and then locks and unlocks the primary 0.2 ms later. On Windows both counted as pictures and the
-game stuttered ("Hiccups" in `docs/plan.md`). Look for the same on the Mac before believing that it is smooth: 25 pictures a second,
-40 ms apart.
-
-**Direct3D and DirectMusic** are named in the exe. Not checked whether the game ever asks for them; the log of the first run will say.
-
-**Sound.** On Windows the menu and missions were silent until buffers got `DSBCAPS_GLOBALFOCUS`. `win32hle/dsound.c` may not
-have the rule at all; measure it (the smoke test does).
-
-**Wanted later**
-
-- The wide picture: `size_set`, `size_menu`, `k_sizes` in `host.c`; on the Mac as `.menu` and `apphost_set` in `port.c`, as RH does. The
-  patches of the exe it needs are in `tools/rebase.py` and work on any system. Limits: width a multiple of 8, at most 3840x2048.
-- The wheel zooms: `wheel_turn`, `wheel_step`. The game only sees it through `GetKeyState` (numpad + and -).
-- The mouse. The **right** button selects a commando, and the game scrolls at the picture's edges: try both on a trackpad. RH's `port.c`
-  has the free pointer (`hle_dinput_follow_hook`) and the pause while another program is in front (`in_front`; not in multiplayer).
-- The keys. The key left of 1 hides the interface; on a Mac keyboard it can have another code. F9 to F12 belong to the presenter, F3 to
-  F6 to the game's split views.
-- Not needed: `active_proc`, `CreateMutexA`, the keys through `GetFocus` and the window functions. They are for Windows' windows and tests.
-
-## 4. Multiplayer with a PC
-
-Only after single player works. Each game computes the whole mission itself, so a Mac and a PC must agree to the last bit.
-
-1. **Compile without fused multiply-add: `-ffp-contract=off`** for the generated C and `port.c`. Clang may otherwise join `a * b + c`
-   into one step with one rounding on Apple silicon, and the results differ from a PC's. Neither `pcrecomp/cmake` nor
-   `macport.py` sets it (looked for on 2026-12-29). A toolkit fix: list it in `docs/plan.md`.
-2. **Measure `sin`, `cos`, `atan2`** and the other maths functions: the lifted code calls the system's. Write a small program that prints a checksum over
-   millions of values, run it on the Mac and on Windows, and compare; the measure is the processor's own `fsin`, `fcos`, `fpatan`, which the
-   original game uses. If they differ, use one implementation of our own on both sides.
-   The rest of the arithmetic is in 53 bits (control word 0x027F), which a Mac's `double` has too.
-3. **DirectPlay.** `pcrecomp/runtime/dplay4/dp4.c` is written for macOS as well but was never built there. `dp4com.c` is for a 32-bit
-   Windows program: the Mac needs the same `IDirectPlay4A` as `win32hle` objects (`hle_com_new`, `hle_com_register_class`; look at
-   `amstream.c`), about 20 methods, listed in `docs/plan.md`, "A Mac with a PC". Then `DPLAYX.dll#4`.
-   Test ours with ours on one Mac first (`tests/dp4test.c`).
-4. **The check.** `--check` on Windows (`check_on`, `check_off`, `check_sum`) counts the turns in which both missions are the same. Bring it to
-   `port.c`: it is the proof. First Mac with Mac, then Mac with PC in Training Camp 2, both on the same line of the connection menu.
-
-## 5. Testing
-
-- Hidden runs only, unless the player asks: `--headless` and `--control FILE` (`click`, `rclick`, `move`, `key`, `shot`, `quit`; the list
-  is in `MACOS.md`, and the names of the keys differ from Windows' numbers).
-- The clicks from the start to a commando under orders in Training Camp 1, for 640x480, are in `docs/plan.md`, "How to test". To
-  see the portraits afterwards: select, then `click 612 440`.
-- The first start measures the machine for about 20 s on Windows and looks stuck.
-- Never test in the player's own data: `--data DIR` sends every write elsewhere.
-- For looking into the game's code, in `commandos2-recomp/`, after the lift:
-  `tools/disasm_at.py` (disassembly), `tools/xrefs.py HEX...` (who names an address), `tools/grep_code.py FROM TO REGEX`
-  (instructions that match), `tools/crc.py LOG LOG` (two players' sums, from `--net` logs).
-- On the Mac there is no `--native` (the original machine code beside ours). To ask "is it the lift or the game?", use the Windows machine.
-
-## 6. Rules that stay
+## 5. Rules that stay
 
 Never commit or publish game files or anything made from them. Commit, push and change `status` in `.recomp.json` only when
 the user asks. Mark something as working only with evidence, and say who checked it.

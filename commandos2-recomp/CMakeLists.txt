@@ -10,7 +10,27 @@ set(CMAKE_MSVC_RUNTIME_LIBRARY "MultiThreaded$<$<CONFIG:Debug>:Debug>")
 project(commandos2 C)
 
 if(NOT WIN32)
-  message(FATAL_ERROR "Windows only so far; the Mac port comes later")
+  # macOS (Apple silicon or Intel) and Linux: the same lifted C on pcrecomp's
+  # win32hle, no Windows and no Wine. mac/port.c is the whole host
+  # (pcrecomp/docs/MACOS.md):
+  #   python3 -I ../pcrecomp/tools/macport/macport.py build .
+  set(PCRECOMP "${CMAKE_SOURCE_DIR}/../pcrecomp" CACHE PATH "pcrecomp checkout")
+  if(NOT CMAKE_BUILD_TYPE)
+    set(CMAKE_BUILD_TYPE RelWithDebInfo)
+  endif()
+  # Optimised: slower to compile, less of the processor in the game.
+  # -DPCRECOMP_GEN_OPT=OFF for a quick build after a new lift.
+  option(PCRECOMP_GEN_OPT "optimise the generated C" ON)
+  # Each sum rounded on its own, as the original's: every player's game computes the
+  # whole mission itself, so a Mac has to get a PC's results to the last bit.
+  add_compile_options(-ffp-contract=off)
+  include(${PCRECOMP}/cmake/pcrecomp_hle.cmake)
+  pcrecomp_hle_executable(commandos2 SOURCES mac/port.c
+    ${PCRECOMP}/runtime/dplay4/dp4.c                 # DirectPlay 4 of our own
+    ${PCRECOMP}/runtime/dplay4/dp4hle.c
+    ${PCRECOMP}/runtime/recomp32/x87math.c
+    DEFINES RECOMP_X87_MATH)                         # sin, cos, atan2: a PC's to the last bit, too
+  return()
 endif()
 
 if(NOT CMAKE_SIZEOF_VOID_P EQUAL 4)
@@ -37,6 +57,7 @@ add_executable(commandos2 WIN32
   ${PCRECOMP}/runtime/dplay4/dp4com.c              # DirectPlay 4 of our own
   ${PCRECOMP}/runtime/dplay4/tests/dp4test.c       # --dptest: it against Microsoft's
   ${PCRECOMP}/runtime/dplay4/tests/dp4tap.c
+  ${PCRECOMP}/runtime/recomp32/x87math.c
 )
 include(${PCRECOMP}/cmake/pcrecomp_present.cmake)
 pcrecomp_present(commandos2)            # the window: 4:3, F11, the ini
@@ -45,6 +66,12 @@ target_include_directories(commandos2 PRIVATE
   src/runtime src/recomp/gen ${PCRECOMP}/runtime ${PCRECOMP}/runtime/native32 ${PCRECOMP}/runtime/recomp32)
 target_compile_definitions(commandos2 PRIVATE RECOMP_RETADDR=0u _CRT_SECURE_NO_WARNINGS
                              RECOMP_FLAT_MEMORY RECOMP_LOCAL_REGS)
+# sin, cos, atan2 and the like of our own, near the processor's to the last bit and the same as a Mac's: with Microsoft's
+# a mission with a player on a Mac could drift apart one day. OFF: Microsoft's, as before 2026-12-29.
+option(COMM2_X87_MATH "the lifted code's sin, cos, atan2 from pcrecomp's x87math.c" ON)
+if(COMM2_X87_MATH)
+  target_compile_definitions(commandos2 PRIVATE RECOMP_X87_MATH)
+endif()
 # Linked high and not relocatable, so the guest's 0x00400000 is free.
 # /NXCOMPAT is load-bearing: a native call into guest code faults, and that
 # fault is the callback trampoline.

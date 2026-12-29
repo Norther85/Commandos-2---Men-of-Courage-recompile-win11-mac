@@ -235,8 +235,8 @@ static void test_shot(double at, const char *file) {
 
 /* --control FILE: a test drives the running game by adding lines to FILE:
  * "move X Y", "click X Y", "rclick X Y" (the right button), "drag X Y X Y ..." (the
- * left button held along the way; "hold X Y" and "drop X Y": its two ends), "key KEY",
- * "down KEY", "up KEY", "type TEXT", "shot FILE", "shown FILE" (the window as it is, scaled: a .bmp),
+ * left button held along the way; "hold X Y" and "drop X Y": its two ends), "wheel N"
+ * (notches, away from the user positive), "key KEY", "down KEY", "up KEY", "type TEXT", "shot FILE", "shown FILE" (the window as it is, scaled: a .bmp),
  * "quit". Those go straight to the game. "point X Y" is as if the desktop's pointer
  * were there, counted from the window's corner in its points, and "tap" the left
  * button there: through the window, so what is outside the picture can be tried and the
@@ -266,6 +266,7 @@ static void *control_thread(void *arg) {
             else if (sscanf(line, "hold %d %d", &x, &y) == 2) test_mouse(0x0200, x, y), sleep_ms(200), test_mouse(0x0201, x, y);
             else if (sscanf(line, "drop %d %d", &x, &y) == 2) test_mouse(0x0200, x, y), sleep_ms(60), test_mouse(0x0202, x, y);
             else if (!strncmp(line, "drag ", 5)) test_drag(line + 5);
+            else if (sscanf(line, "wheel %d", &x) == 1) { mach_enter(); hle_input_wheel(x * 120); mach_leave(); }
             else if (sscanf(line, "point %d %d", &x, &y) == 2) hle_screen_point(x, y);
             else if (!strcmp(line, "tap")) hle_screen_tap(1), sleep_ms(120), hle_screen_tap(0);
             else if (!strncmp(line, "key ", 4)) test_key(parse_vk(line + 4));
@@ -404,7 +405,7 @@ static void usage(const char *prog) {
             "  --key S KEY       press KEY at S seconds: enter, esc, space, f1, a, 0x0D ... (repeatable)\n"
             "  --click S X Y     click the game's screen at X,Y at S seconds (repeatable)\n"
             "  --quit S          end the run at S seconds\n"
-            "  --control FILE    do what is added to FILE, a line each: move X Y, click X Y, drag X Y X Y ..., key KEY,\n"
+            "  --control FILE    do what is added to FILE, a line each: move X Y, click X Y, drag X Y X Y ..., wheel N, key KEY,\n"
             "                    type TEXT, shot FILE, shown FILE (the window, scaled), press KEYS (on a Mac, a key as the\n"
             "                    window gets it: F12, Cmd+,), bar MENU/ITEM (its top bar), quit\n%s%s",
             prog, apphost->usage ? apphost->usage : "", apphost->usage ? "\n" : "");
@@ -560,9 +561,10 @@ static void absolute(const char *in, char *out, size_t n) {
  * tools/macport/macport.py app put them there (game/, disc/, rebased/), and
  * what the game writes goes to ~/Library/Application Support/X. Started from
  * the Finder (launchd its parent, no terminal) the log goes there too, as
- * <id>.log. The options still say otherwise. 1 if it is a .app. */
+ * <id>.log. The options still say otherwise (with --data the log is in that
+ * folder, so a test leaves the player's alone). 1 if it is a .app. */
 static char g_bundle_game[1024], g_bundle_cd[1024], g_bundle_data[1024];
-static int bundle_defaults(const apphost_game *g, const char **game, const char **cd, const char **data) {
+static int bundle_defaults(const apphost_game *g, int argc, char **argv, const char **game, const char **cd, const char **data) {
     char own[1024], res[1100], p[1200];
     struct stat st;
     if (!hle_exe_path(own, sizeof own)) return 0;
@@ -585,7 +587,10 @@ static int bundle_defaults(const apphost_game *g, const char **game, const char 
             mkdir(g_bundle_data, 0755);
             *data = g_bundle_data;
             if (!isatty(2) && getppid() == 1) {
-                snprintf(p, sizeof p, "%s/%s.log", g_bundle_data, g->id ? g->id : "game");
+                const char *in = g_bundle_data;
+                for (int i = 1; i + 1 < argc; i++) if (!strcmp(argv[i], "--data")) in = argv[i + 1];
+                mkdir(in, 0755);
+                snprintf(p, sizeof p, "%s/%s.log", in, g->id ? g->id : "game");
                 if (freopen(p, "w", stderr)) setvbuf(stderr, NULL, _IONBF, 0);
             }
         }
@@ -630,7 +635,7 @@ int apphost_main(const apphost_game *g, int argc, char **argv) {
     g_t0 = now_s();
     const char *game = "game", *cd = NULL, *data = NULL, *scale = NULL, *look = NULL;
     int fullscreen = 0, headless = g->console, strict = 0;
-    int in_app = bundle_defaults(g, &game, &cd, &data);
+    int in_app = bundle_defaults(g, argc, argv, &game, &cd, &data);
     for (int i = 1; i < argc; i++) {
         const char *a = argv[i];
         if (!strncmp(a, "-psn_", 5)) continue;       /* the Finder's process serial number, on old systems */

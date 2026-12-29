@@ -10,6 +10,10 @@
  * at the device's rate. One mutex covers the buffers' state, between the
  * mixer and the shims.
  *
+ * IDirectSoundNotify: the mixer marks the places it has read past, and the
+ * thread that waits for their events signals them, as it holds the machine
+ * (hle_wait_poll).
+ *
  * With no audio device (SDL_AUDIODRIVER=dummy, a headless box) SDL's dummy
  * driver still runs the callback in real time, so the cursors still move.
  */
@@ -33,9 +37,11 @@
 #define DSBPLAY_LOOPING     0x00000001u
 #define DSBSTATUS_PLAYING   0x00000001u
 #define DSBSTATUS_LOOPING   0x00000004u
+#define DSBPN_OFFSETSTOP    0xFFFFFFFFu
 
 #define OUT_RATE 44100
 
+typedef struct { uint32_t offset, event; int due; } note;     /* DSBPOSITIONNOTIFY, and not signalled yet */
 typedef struct {
     uint8_t *data;              /* the samples, guest-visible */
     int *data_refs;             /* shared with duplicates */
@@ -50,6 +56,8 @@ typedef struct {
     /* DirectSound 3D (a DSBCAPS_CTRL3D buffer): where it is, as a listener hears it */
     int is3d, mode3d;           /* DS3DMODE_NORMAL 0, HEADRELATIVE 1, DISABLE 2 */
     float p3d[3], mind, maxd;
+    note *notes;                /* IDirectSoundNotify's */
+    int nnotes;
 } dsbuf;
 /* the one listener (IDirectSound3DListener on the primary buffer) */
 static struct { float pos[3], front[3], top[3], rolloff, distf; } g_lis = { { 0, 0, 0 }, { 0, 0, 1 }, { 0, 1, 0 }, 1, 1 };
@@ -155,6 +163,30 @@ void hle_audio_stream_close(int id) {
     pthread_mutex_unlock(&g_mix);
 }
 
+/* The mixer has read a buffer's frames from..to, `to` past the end if it came
+ * round. Under g_mix. */
+static int g_notes_due;
+static void passed(dsbuf *b, double from, double to, int stopped) {
+    double nframes = (double)(b->bytes / (uint32_t)b->block);
+    for (int i = 0; i < b->nnotes && nframes > 0; i++) {
+        note *n = &b->notes[i];
+        double at = (double)(n->offset / (uint32_t)b->block);
+        while (at < from) at += nframes;
+        if (n->offset == DSBPN_OFFSETSTOP ? stopped : at < to) n->due = 1, __atomic_store_n(&g_notes_due, 1, __ATOMIC_RELEASE);
+    }
+}
+static void notify_due(void) {                           /* hle_wait_poll */
+    if (!__atomic_load_n(&g_notes_due, __ATOMIC_ACQUIRE)) return;
+    pthread_mutex_lock(&g_mix);
+    g_notes_due = 0;
+    for (int i = 0; i < MAX_BUFS; i++)
+        for (int k = 0; g_buf[i] && k < g_buf[i]->nnotes; k++) {
+            note *n = &g_buf[i]->notes[k];
+            if (n->due) n->due = 0, hle_set_event(n->event);
+        }
+    pthread_mutex_unlock(&g_mix);
+}
+
 static void mix(void *ud, Uint8 *stream, int len) {
     (void)ud;
     int frames = len / 4;
@@ -168,17 +200,19 @@ static void mix(void *ud, Uint8 *stream, int len) {
         uint32_t nframes = b->bytes / (uint32_t)b->block;
         double step = (double)b->rate / OUT_RATE;
         b->pos0 = b->pos, b->mixed = 1;
+        int laps = 0;
         for (int f = 0; f < frames && b->playing; f++) {
             uint32_t at = (uint32_t)b->pos;
             if (at >= nframes) {
-                if (b->looping) { b->pos -= nframes; at = (uint32_t)b->pos; if (at >= nframes) b->pos = 0, at = 0; }
-                else { b->playing = 0; b->pos = 0; break; }
+                if (b->looping) { b->pos -= nframes, laps++; at = (uint32_t)b->pos; if (at >= nframes) b->pos = 0, at = 0; }
+                else { passed(b, b->pos0, nframes, 1); b->playing = 0; b->pos = 0; break; }
             }
             float l = sample(b, at, 0), r = b->channels > 1 ? sample(b, at, 1) : l;
             acc[2 * f] += l * b->gl;
             acc[2 * f + 1] += r * b->gr;
             b->pos += step;
         }
+        if (b->playing) passed(b, b->pos0, b->pos + (double)laps * nframes, 0);
     }
     g_mix_at = SDL_GetPerformanceCounter(), g_mix_frames = frames;
     for (int i = 0; i < MAX_STREAMS; i++) {
@@ -312,12 +346,14 @@ static int audio_open(void) {
  * the time since the last one, up to where that mix read to. A game that
  * streams by the cursor counts on that: one that refills the buffer when the
  * cursor reaches its own write position would otherwise find them equal,
- * take the buffer for empty and write over a lap not yet played. Under
- * g_mix. */
+ * take the buffer for empty and write over a lap not yet played. Not in a
+ * buffer with notifications: its events come when the mixer is past a place,
+ * and a game that jumps back by as much as the cursor is past the end of a
+ * sound's loop (Commandos 2) then goes on without a seam. Under g_mix. */
 static uint32_t cursor(const dsbuf *b) {
     if (!b->block || !b->bytes) return 0;
     double pos = b->pos;
-    if (b->playing && b->mixed && g_mix_frames) {
+    if (b->playing && b->mixed && g_mix_frames && !b->nnotes) {
         double out = (double)(SDL_GetPerformanceCounter() - g_mix_at) * OUT_RATE / (double)SDL_GetPerformanceFrequency();
         if (out > g_mix_frames) out = g_mix_frames;
         double nframes = (double)(b->bytes / (uint32_t)b->block);
@@ -356,6 +392,7 @@ static uint32_t buf_release(uint32_t self) {
         pthread_mutex_unlock(&g_mix);
         if (b) {
             if (--*b->data_refs == 0) { hle_free(b->data); free(b->data_refs); }
+            free(b->notes);
             free(b);
         }
         hle_com_free(self);
@@ -498,6 +535,7 @@ static void b_Stop(void) {
     dsbuf *b = buf_of(A32(0));
     if (!b) RET(DSERR_INVALIDPARAM, 1);
     pthread_mutex_lock(&g_mix);
+    if (b->playing && b->block) passed(b, 0, 0, 1);
     b->playing = 0;
     pthread_mutex_unlock(&g_mix);
     RET(DS_OK, 1);
@@ -505,21 +543,21 @@ static void b_Stop(void) {
 static void b_Restore(void) { RET(DS_OK, 1); }
 
 /* ---- DirectSound 8 and 3D ---- */
-static uint32_t g_vt_3db, g_vt_lis, g_lis_obj;
+static uint32_t g_vt_3db, g_vt_lis, g_lis_obj, g_vt_note;
 static float fa(int i) { uint32_t v = A32(i); float f; memcpy(&f, &v, 4); return f; }
 static void all3d_gains(void) { for (int i = 0; i < MAX_BUFS; i++) if (g_buf[i] && g_buf[i]->is3d) gains(g_buf[i]); }
 static void b_QueryInterface(void) {                     /* (this, iid, &out) */
     uint32_t self = A32(0), d1 = A32(1) ? MEM32(A32(1)) : 0, out = A32(2);
     dsbuf *b = buf_of(self);
-    if (d1 == 0x279AFA86u && b) {                        /* IID_IDirectSound3DBuffer */
+    if ((d1 == 0x279AFA86u || d1 == 0xB0210783u) && b) { /* IID_IDirectSound3DBuffer, IID_IDirectSoundNotify */
         /* vtable, refs, the buffer's slot, the buffer: the interface holds
          * a reference on its buffer, so the slot stays the buffer's for as
          * long as the interface lives */
-        uint32_t o = hle_com_new(g_vt_3db, 16);
+        uint32_t o = hle_com_new(d1 == 0xB0210783u ? g_vt_note : g_vt_3db, 16);
         SLOT(o) = SLOT(self), MEM32(o + 12) = self;
         MEM32(self + 4)++;
         pthread_mutex_lock(&g_mix);
-        if (!b->is3d) b->is3d = 1, b->mind = 1.0f, b->maxd = 1e9f, gains(b);
+        if (d1 == 0x279AFA86u && !b->is3d) b->is3d = 1, b->mind = 1.0f, b->maxd = 1e9f, gains(b);
         pthread_mutex_unlock(&g_mix);
         if (out) MEM32(out) = o;
         RET(DS_OK, 3);
@@ -549,6 +587,19 @@ static void t_Release(void) {
         buf_release(buf);
     }
     RET(n, 1);
+}
+static void n_SetNotificationPositions(void) {           /* (this, n, DSBPOSITIONNOTIFY[]) */
+    dsbuf *b = buf_of(A32(0));
+    uint32_t n = A32(1), list = A32(2);
+    if (!b || !b->block || n > 100000u || (n && !list)) RET(DSERR_INVALIDPARAM, 3);
+    note *notes = n ? (note *)calloc(n, sizeof *notes) : NULL;
+    for (uint32_t i = 0; i < n; i++) notes[i].offset = MEM32(list + 8 * i), notes[i].event = MEM32(list + 8 * i + 4);
+    pthread_mutex_lock(&g_mix);
+    free(b->notes);
+    b->notes = notes, b->nnotes = (int)n;
+    pthread_mutex_unlock(&g_mix);
+    hle_wait_poll = notify_due;
+    RET(DS_OK, 3);
 }
 static void l_Release(void) {
     uint32_t self = A32(0);
@@ -668,6 +719,11 @@ static void vtables3d(void) {
         { "IDirectSound3DListener::SetDopplerFactor", t_ok2 }, { "IDirectSound3DListener::SetOrientation", l_SetOrientation },
         { "IDirectSound3DListener::SetPosition", l_SetPosition }, { "IDirectSound3DListener::SetRolloffFactor", l_SetRolloffFactor },
         { "IDirectSound3DListener::SetVelocity", t_ok4 }, { "IDirectSound3DListener::CommitDeferredSettings", l_Commit }, { 0, 0 } };
+    static const win32hle_shim n[] = {
+        { "IDirectSoundNotify::QueryInterface", hle_com_QueryInterface }, { "IDirectSoundNotify::AddRef", hle_com_AddRef },
+        { "IDirectSoundNotify::Release", t_Release },
+        { "IDirectSoundNotify::SetNotificationPositions", n_SetNotificationPositions }, { 0, 0 } };
+    g_vt_note = hle_com_vtable(n);
     g_vt_3db = hle_com_vtable(t);
     g_vt_lis = hle_com_vtable(l);
 }
@@ -727,6 +783,7 @@ static void d_DuplicateSoundBuffer(void) {               /* (this, original, &ou
     (*b->data_refs)++;
     pthread_mutex_unlock(&g_mix);
     b->playing = 0, b->pos = 0;
+    b->notes = NULL, b->nnotes = 0;
     uint32_t o = new_buffer(b);
     MEM32(A32(2)) = o;
     RET(o ? DS_OK : DSERR_INVALIDPARAM, 3);

@@ -187,6 +187,7 @@ void     hle_set_pump_hook(void (*fn)(void)); /* called when the queue is empty 
 /* The window manager's host side (user32.c): the screen size (the display
  * mode), input as a mouse and keyboard would give it, and what is where. */
 void     hle_set_screen_size(int w, int h);
+void     hle_set_full_window(uint32_t hwnd);                              /* the window DirectDraw has for the full screen: it covers it (0: none) */
 void     hle_input_mouse(uint32_t message, int screen_x, int screen_y);   /* WM_MOUSEMOVE, WM_LBUTTONDOWN, ... */
 void     hle_input_key(int down, uint32_t vk, uint32_t scan);
 void     hle_input_cursor(int screen_x, int screen_y);                    /* GetCursorPos, without a message */
@@ -197,6 +198,7 @@ void     hle_input_wheel(int delta);                                      /* the
 int      hle_input_wheel_total(void);                                     /* the wheel's turning so far (DirectInput's z axis) */
 void     hle_input_raw(int *x, int *y);                                   /* the mouse's movement so far, edges or not (DirectInput's relative axes) */
 extern void (*hle_input_relative_hook)(int on);                           /* a game holds the mouse for its movement alone (an exclusive DirectInput mouse) */
+extern int hle_dinput_shared_moves;                                       /* 1: ... a DirectInput mouse that is not exclusive counts as well */
 uint8_t  hle_input_vk(uint32_t vk);                                       /* a key or button's state: bit 7 down */
 extern void (*hle_input_hook)(void);                                      /* after hle_input_mouse/_key: the state changed */
 uint32_t hle_window_at(int screen_x, int screen_y, int *client_x, int *client_y);
@@ -326,6 +328,7 @@ void  hle_enter_cs(uint32_t cs);                   /* a guest CRITICAL_SECTION *
 void  hle_leave_cs(uint32_t cs);
 uint32_t hle_wait(int n, const uint32_t *handles, int all, uint32_t timeout_ms);  /* WaitForMultipleObjects */
 extern int (*hle_wait_hook)(uint32_t h);           /* a host's own waitable: 1 ready, 0 not, -1 not mine */
+extern void (*hle_wait_poll)(void);                /* before each look at the handles, holding the machine */
 void  hle_set_event(uint32_t h);                    /* SetEvent, under the machine */
 int   hle_filetrace(void);                         /* HLE_FILETRACE=1: log file opens */
 void  hle_set_module_path(const char *real_path);  /* real image path -> GetModuleFileNameA */
@@ -449,6 +452,12 @@ int  hle_screen_is_vivid(void);
 uint32_t hle_screen_vivid_pixel(uint32_t xrgb);
 extern void (*hle_screen_settings_hook)(const char *scale, int bars, int fullscreen);   /* F11/F12 changed them */
 void hle_screen_fullscreen(int on);        /* as F11 does, the settings hook told */
+/* 1: every change of the primary is shown as it comes, for a game that keeps
+ * its own time and draws little there. Commandos 2 shows a picture each 40 ms
+ * and moves its pointer on the primary 1.5 ms after it: as a change within
+ * 15 ms of the last (else left for the next look at the messages) the new
+ * place was only seen with the next picture. */
+extern int hle_screen_at_once;
 void hle_screen_confine(int on);           /* hold the mouse in the picture while focused (default on) */
 int  hle_screen_confines(void);
 void hle_screen_let_go(void);              /* let go of it until a click in the window, as Ctrl+Cmd does */

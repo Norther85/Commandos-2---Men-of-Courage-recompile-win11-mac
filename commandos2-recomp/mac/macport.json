@@ -1,0 +1,41 @@
+{
+  "game": "game",
+  "cd": null,
+  "smoke": {
+    "seconds": 38,
+    "shots": [
+      7,
+      22,
+      26,
+      31,
+      37
+    ],
+    "input": [
+      "--key",
+      "13",
+      "esc",
+      "--key",
+      "16",
+      "esc",
+      "--key",
+      "19",
+      "esc",
+      "--click",
+      "24",
+      "319",
+      "194",
+      "--click",
+      "27",
+      "220",
+      "117",
+      "--click",
+      "29",
+      "308",
+      "465",
+      "--key",
+      "33",
+      "esc"
+    ],
+    "why": "A first start: it measures the machine for some seconds, then the films, each ended with Esc, the main menu, the players, the missions, and back."
+  }
+}

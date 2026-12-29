@@ -159,13 +159,27 @@ static void move(win_t *x, int px, int py, int pw, int ph, int do_move, int do_s
 /* A display mode change: a top-level window that covered the old screen
  * covers the new one, as an exclusive-mode game's window does on Windows
  * (the game sizes things, and takes mouse coordinates, by it). */
+static uint32_t g_full_window;
 void hle_set_screen_size(int w, int h) {
     int ow = g_screen_w, oh = g_screen_h;
     g_screen_w = w, g_screen_h = h;
     for (int i = 0; i < MAX_WIN; i++) {
         win_t *x = &g_win[i];
-        if (x->used && !x->parent && !x->owner && x->x <= 0 && x->y <= 0 && x->x + x->w >= ow && x->y + x->h >= oh)
+        if (x->used && !x->parent && ((!x->owner && x->x <= 0 && x->y <= 0 && x->x + x->w >= ow && x->y + x->h >= oh) || x->hwnd == g_full_window))
             move(x, 0, 0, w, h, 1, 1);
+    }
+}
+/* The window a game gives DirectDraw for the full screen covers it from then
+ * on, in every mode, wherever the game had put it (0: no such window now).
+ * Commandos 2 puts its own one pixel to the right, for a window's frame: it
+ * stayed 640x480 in a mission of 1920x1080, and the mouse was nowhere for
+ * the game outside that corner. */
+void hle_set_full_window(uint32_t h) {
+    g_full_window = h;
+    for (int i = 0; i < MAX_WIN; i++) {
+        win_t *x = &g_win[i];
+        if (h && x->used && x->hwnd == h && !x->parent && (x->x || x->y || x->w != g_screen_w || x->h != g_screen_h))
+            move(x, 0, 0, g_screen_w, g_screen_h, 1, 1);
     }
 }
 
@@ -491,6 +505,7 @@ static void destroy(uint32_t h) {
     for (int i = 0; i < MAX_TIMERS; i++) if (g_timer[i].used && g_timer[i].hwnd == h) g_timer[i].used = 0;
     for (int i = 0; i < g_qn; i++) if (g_q[i].hwnd == h) g_q[i].message = 0xFFFFFFFFu;   /* dropped when popped */
     item_free(x);
+    if (h == g_full_window) g_full_window = 0;           /* the next window may get its number */
     x->used = 0;
 }
 

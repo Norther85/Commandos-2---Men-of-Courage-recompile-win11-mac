@@ -11,6 +11,9 @@
  *   - the listener survives the guest releasing it to zero;
  *   - a 3D interface keeps its buffer (and the buffer's slot) alive after the
  *     guest releases the buffer.
+ *
+ * And IDirectSoundNotify: an event for each place the playing passes, the
+ * very first one too, with the cursor past it by then, and one for the stop.
  */
 #include <math.h>
 #include <stdint.h>
@@ -61,6 +64,8 @@ static void pos3d(const char *method, uint32_t obj, float x, float y, float z) {
     call(method, 5, a);
 }
 static void set1(const char *method, uint32_t obj, uint32_t v) { uint32_t a[3] = { obj, v, 0 }; call(method, 3, a); }
+static uint32_t event(void) { uint32_t a[4] = { 0, 0, 0, 0 }; return call("CreateEventA", 4, a); }
+static int came(uint32_t e, uint32_t ms) { uint32_t a[2] = { e, ms }; return call("WaitForSingleObject", 2, a) == 0; }
 static uint32_t release(const char *method, uint32_t obj) { return call(method, 1, &obj); }
 static void gains(uint32_t obj, float *l, float *r) { *l = *r = -1.0f; ok("gains", hle_dsound_buffer_gains(obj, l, r)); }
 
@@ -144,6 +149,29 @@ int main(void) {
     gains(tc, &l, &r);
     ok("...and not the next one", near(l, 1) && near(r, 1));
     ok("3D interface Release frees both", release("IDirectSound3DBuffer::Release", t) == 0);
+
+    /* notifications: at the start, in the middle, at the stop; 4096 bytes are 93 ms */
+    uint32_t s = buffer(ds, 0x10100u), n = query(s, 0xB0210783u), start = event(), middle = event(), stop = event();
+    uint32_t *list = (uint32_t *)hle_alloc(24), *cur = (uint32_t *)hle_alloc(4);
+    list[0] = 0, list[1] = start, list[2] = 2048, list[3] = middle, list[4] = 0xFFFFFFFFu, list[5] = stop;
+    uint32_t an[3] = { n, 3, A(list) }, play[4] = { s, 0, 0, 1 }, once[4] = { s, 0, 0, 0 }, where[3] = { s, A(cur), 0 };
+    ok("SetNotificationPositions", call("IDirectSoundNotify::SetNotificationPositions", 3, an) == 0);
+    ok("nothing before it plays", !came(start, 60) && !came(middle, 0) && !came(stop, 0));
+    call("IDirectSoundBuffer::Play", 4, play);
+    ok("the first place, as it starts", came(start, 500) && !came(stop, 0));
+    ok("the middle", came(middle, 500));
+    call("IDirectSoundBuffer::GetCurrentPosition", 3, where);
+    ok("the cursor is past the middle", *cur >= 2048);
+    ok("the start again, a lap later", came(start, 500) && came(middle, 500));
+    call("IDirectSoundBuffer::Stop", 1, &s);
+    ok("the stop", came(stop, 0));
+    came(start, 0), came(middle, 0);
+    ok("nothing once stopped", !came(start, 120) && !came(middle, 0) && !came(stop, 0));
+    set1("IDirectSoundBuffer::SetCurrentPosition", s, 0);
+    call("IDirectSoundBuffer::Play", 4, once);
+    ok("played once: every place, and the stop at its end", came(stop, 1000) && came(start, 0) && came(middle, 0));
+    ok("the notifications hold the buffer", release("IDirectSoundBuffer::Release", s) == 1);
+    ok("and free it", release("IDirectSoundNotify::Release", n) == 0);
 
     printf(fails ? "dsound_selftest: %d failed\n" : "dsound_selftest: ok\n", fails);
     return fails != 0;

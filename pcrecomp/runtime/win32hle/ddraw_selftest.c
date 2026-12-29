@@ -7,6 +7,7 @@
  *   - an attached z-buffer is let go of: DeleteAttachedSurface returns the
  *     reference AddAttachedSurface took, and so does a render target that
  *     goes (freeing the z-buffer when that was the last);
+ *   - the window given for the full screen covers it, in every mode;
  *   - Direct3D's texture cache follows the surface: SetSurfaceDesc to a
  *     larger size gives a cache of the new size with the new pixels.
  */
@@ -114,6 +115,31 @@ int main(void) {
     ok("a 4x4 cache after SetSurfaceDesc", st.tex->argb_w == 4 && st.tex->argb_h == 4);
     ok("its last texel is the new red", st.tex->argb[15] == 0xFFFF0000u);
     ok("its first the new blue", st.tex->argb[0] == 0xFF0000FFu);
+
+    /* the window of the full screen, wherever the game had put it */
+    int l, t, r, b;
+    uint32_t w0[12] = { 0, hle_guest_strdup("#32770"), 0, 0x90000000u, 1, 0, 640, 480, 0, 0, 0, 0 }, win = call("CreateWindowExA", 12, w0);
+#define AT(x0, y0, x1, y1) (hle_window_screen_rect(win, &l, &t, &r, &b) && l == (x0) && t == (y0) && r == (x1) && b == (y1))
+    uint32_t mode[6] = { g_dd4, 1920, 1080, 16, 0, 0 }, full[3] = { g_dd4, win, 0x11 }, normal[3] = { g_dd4, win, 0x8 };
+    ok("a window a pixel to the right", win && AT(1, 0, 641, 480));
+    call("IDirectDraw4::SetCooperativeLevel", 3, full);
+    ok("...covers the screen when it is full", AT(0, 0, 640, 480));
+    call("IDirectDraw4::SetDisplayMode", 6, mode);
+    ok("...and in the next mode", AT(0, 0, 1920, 1080));
+    call("IDirectDraw4::SetCooperativeLevel", 3, normal);
+    uint32_t to[6] = { win, 1, 0, 1920, 1080, 0 };
+    call("MoveWindow", 6, to);
+    mode[1] = 640, mode[2] = 480;
+    call("IDirectDraw4::SetDisplayMode", 6, mode);
+    ok("a window again: it stays where the game puts it", AT(1, 0, 1921, 1080));
+    uint32_t old = win;
+    call("IDirectDraw4::SetCooperativeLevel", 3, full);
+    call("DestroyWindow", 1, &old);
+    w0[4] = 5, w0[5] = 5, w0[6] = 100, w0[7] = 100;
+    win = call("CreateWindowExA", 12, w0);
+    mode[1] = 1024, mode[2] = 768;
+    call("IDirectDraw4::SetDisplayMode", 6, mode);
+    ok("...and a new one with a closed one's number is not it", win == old && AT(5, 5, 105, 105));
 
     if (!fails) printf("ok\n");
     return fails != 0;

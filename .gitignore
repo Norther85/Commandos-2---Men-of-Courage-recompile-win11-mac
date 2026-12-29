@@ -1,6 +1,7 @@
 # Never commit the game or anything made from it (see README).
 cd/
 extract/
+extract.part/
 patch/
 commandos2-recomp/game
 commandos2-recomp/work/

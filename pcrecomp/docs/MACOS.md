@@ -108,7 +108,8 @@ Every port has them, from `apphost.c`: the scaling (`sharp`, `smooth`, `crt`, `n
 on F10. F9 to F12 work as on Windows, but on a Mac's keyboard F10 is the mute key and F11
 shows the desktop, so the menu is on Cmd+comma too (the program's own Settings...) and in
 the top bar, under Picture (`menubar.m`); Ctrl+Cmd+F is full screen, as in any Mac
-program. They are kept for the next start in `<id>.window`. Ctrl+Cmd lets go of the mouse.
+program. They are kept for the next start in `<id>.window`. The mouse is held in the
+picture unless the port says `hle_screen_confine(0)`; Ctrl+Cmd lets go of it, a click takes it back.
 In full screen the top bar stays away, since a game scrolls at the screen's edge.
 
 A port adds lines of its own below them, in both menus: `.menu` and `.menu_n` in `mac/port.c`
@@ -129,7 +130,7 @@ a moment. Commandos has its wide picture there (`commandos-recomp/src/runtime/ma
 | `--strict` | stop at the bind if anything is not answered (by default a stub names itself when called) |
 | `--watchdog S` | after S seconds, say where the game is and stop (exit code 4) |
 | `--shot S FILE`, `--key S KEY`, `--click S X Y`, `--quit S` | the test script, at S seconds |
-| `--control FILE` | the same while it runs: a line added to FILE is done at once (`click X Y`, `rclick X Y`, `move X Y`, `drag X Y X Y ...`, `key KEY`, `down KEY`, `up KEY`, `type TEXT`, `shot FILE`, `quit`). `drag` holds the left button along the way (`hold X Y` and `drop X Y` are its two ends). `key` goes straight to the game; `press KEYS` is a key as the window gets it (`F12`, `Cmd+,`), and `bar MENU/ITEM` a click in the top bar (`bar Picture/Scaling/CRT`): the window has to be in front for `press`. `shown FILE` saves the window as it is, scaled, where `shot` saves the game's own frame. `point X Y` is as if the desktop's pointer were there, in the window's points and also outside it, and `tap` its left button: the real mouse stays free |
+| `--control FILE` | the same while it runs: a line added to FILE is done at once (`click X Y`, `rclick X Y`, `move X Y`, `drag X Y X Y ...`, `wheel N`, `key KEY`, `down KEY`, `up KEY`, `type TEXT`, `shot FILE`, `quit`). `drag` holds the left button along the way (`hold X Y` and `drop X Y` are its two ends). `key` goes straight to the game; `press KEYS` is a key as the window gets it (`F12`, `Cmd+,`), and `bar MENU/ITEM` a click in the top bar (`bar Picture/Scaling/CRT`): the window has to be in front for `press`. `shown FILE` saves the window as it is, scaled, where `shot` saves the game's own frame. `point X Y` is as if the desktop's pointer were there, in the window's points and also outside it, and `tap` its left button: the real mouse stays free |
 | `--trace` | every import call |
 
 Variables: `HLE_FILETRACE=1` logs file opens (`2` also logs reads and seeks),
@@ -239,8 +240,40 @@ as Windows does. Its men run to a place double-clicked: its window class has
 `CS_DBLCLKS`, so it waits for `WM_LBUTTONDBLCLK`, which `hle_input_mouse` now
 makes as Windows does (the same button again within 500 ms and 4 by 4 pixels).
 
+## What Commandos 2 needed
+
+1. **DirectSound notifications.** Its streams ask a buffer for `IDirectSoundNotify`
+   and wait for the events; without it the program crashed as the main menu opened.
+   The mixer only marks the places it has read past. The thread that waits signals
+   the events, since only the thread that holds the machine may touch them
+   (`hle_wait_poll`).
+2. **`hle_screen_at_once = 1`.** It draws its own pointer on the primary 1.5 ms after
+   each picture. The screen shows at most a change per 15 ms, so the pointer's new
+   place came with the next picture, 40 ms late. For a game that keeps its own time
+   and draws little on the primary.
+3. **A wait of its own, slept.** A game that asks the clock until a picture's time is
+   up keeps a core busy. Its wait is one small function, left out of the lift and
+   written in `port.c` with `hle_sleep_us` between `hle_block_begin` and
+   `hle_block_end`, so that movies and sound go on meanwhile.
+4. **Multiplayer in lockstep**, where every player's program computes the whole game and
+   all have to agree to the last bit: `-ffp-contract=off` for the lifted code (clang
+   joins `a * b + c` into one rounding on Apple silicon), and `RECOMP_X87_MATH`
+   (`recomp32/x87math.c`), as Apple's sin, cos and atan2 are often off in the last bit.
+   On the PC as well. DirectPlay 4 is `runtime/dplay4` (`dp4hle.c` for win32hle).
+
+5. **The window of the full screen.** It puts its window at 1,0 with 640x480, gives it to
+   `SetCooperativeLevel` with DDSCL_FULLSCREEN, and later sets 1920x1080. DirectDraw makes
+   that window cover the screen each time; win32hle does now, too (`hle_set_full_window`).
+   Before, the game found the mouse only in the top left 640x480: it asks
+   `WindowFromPoint` and `GetClientRect`. **If a game loses the pointer in part of the picture,
+   look at its window's size first** (`HLE_MSGTRACE=1`, WM_SIZE).
+6. **A shared mouse taken to look around**: `hle_dinput_shared_moves = 1`. Its DirectInput
+   mouse is not exclusive, and it acquires it only while a man looks through binoculars.
+
+Its Indeo 5 movies played through `amstream.c` as it was.
+
 ## Still to do in win32hle
 
-Miles' MIDI/XMIDI sequences and 3D providers, DirectPlay, Direct3D
-before 6, DirectMusic, OpenGL, Glide, FMOD's music modules and 3D sound. Run the census on a game
+Miles' MIDI/XMIDI sequences and 3D providers, DirectPlay other than version 4
+(`runtime/dplay4`), Direct3D before 6, DirectMusic, OpenGL, Glide, FMOD's music modules and 3D sound. Run the census on a game
 first: it lists which of these that game needs.

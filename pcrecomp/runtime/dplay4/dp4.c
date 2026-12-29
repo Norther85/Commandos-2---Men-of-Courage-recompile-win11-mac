@@ -51,6 +51,7 @@ static void new_guid(dp4_guid* g) { CoCreateGuid((GUID*)g); }
 #include <time.h>
 #include <unistd.h>
 typedef int sock; typedef pthread_mutex_t mutex; typedef pthread_t thread; typedef socklen_t socklen;
+#define link dp4_link                                                       /* unistd.h has a function of that name */
 #define NOSOCK (-1)
 static void mutex_init(mutex* m) { pthread_mutexattr_t a; pthread_mutexattr_init(&a); pthread_mutexattr_settype(&a, PTHREAD_MUTEX_RECURSIVE); pthread_mutex_init(m, &a); }
 #define mutex_done pthread_mutex_destroy

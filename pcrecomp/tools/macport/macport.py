@@ -751,7 +751,7 @@ def cmd_app(a):
     if icon:
         info['CFBundleIconFile'] = g['target'] + '.icns'
     with open(own_exe, 'rb') as f:
-        if re.search(rb'(?i)ws(ock|2_)32\.dll', f.read()):
+        if re.search(rb'(?i)(ws(ock|2_)32|dplayx)\.dll', f.read()):
             # a game with network play: since macOS 15 an app opened from the Finder
             # asks before it reaches the local network, and shows this as the reason
             info['NSLocalNetworkUsageDescription'] = 'For network games with other players.'

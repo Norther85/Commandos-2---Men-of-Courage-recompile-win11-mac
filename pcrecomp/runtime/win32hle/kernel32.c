@@ -486,7 +486,8 @@ static void k_CreateEventA(void) {                       /* (sa, manual, initial
 void hle_set_event(uint32_t h) { hevent *e = (hevent *)hle_handle_obj(h, HLE_H_EVENT); if (e) e->signaled = 1; }
 static void k_OpenEventA(void) { uint32_t h = named_find(ASTR(2)); if (!h) g_last_error = 2; RET(h, 3); }
 static void k_SetEvent(void)   { hevent *e = (hevent *)hle_handle_obj(A32(0), HLE_H_EVENT); if (e) e->signaled = 1; RET(e ? 1u : 0u, 1); }
-static void k_ResetEvent(void) { hevent *e = (hevent *)hle_handle_obj(A32(0), HLE_H_EVENT); if (e) e->signaled = 0; RET(e ? 1u : 0u, 1); }
+void (*hle_wait_poll)(void);             /* signals what a thread without the machine could not (dsound.c) */
+static void k_ResetEvent(void) { if (hle_wait_poll) hle_wait_poll(); hevent *e = (hevent *)hle_handle_obj(A32(0), HLE_H_EVENT); if (e) e->signaled = 0; RET(e ? 1u : 0u, 1); }
 static void k_PulseEvent(void) { hevent *e = (hevent *)hle_handle_obj(A32(0), HLE_H_EVENT); if (e) e->signaled = 0; RET(e ? 1u : 0u, 1); }
 
 static void k_CreateMutexA(void) {                       /* (sa, initialOwner, name) */
@@ -565,6 +566,7 @@ static int try_take(uint32_t h) {
 uint32_t hle_wait(int n, const uint32_t *h, int all, uint32_t timeout) {
     uint32_t start = ticks_ms();
     for (int first = 1;; first = 0) {
+        if (hle_wait_poll) hle_wait_poll();
         if (all) {
             int ready = 1;
             for (int i = 0; i < n; i++) { int r = try_take(h[i]); if (r < 0) return WAIT_FAILED; if (!r) { ready = 0; break; } }
