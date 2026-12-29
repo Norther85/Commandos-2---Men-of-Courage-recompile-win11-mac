@@ -10,6 +10,15 @@ It has been played by hand once, briefly; most checks were made by scripts.**
 > The recompiled C is generated on your machine from your copy and stays there: it is
 > gitignored, like the game itself.
 
+![Bridge over the River Kwai in 1920x1080](docs/screenshots/river-kwai.jpg)
+
+![Target: Burma in 1920x1080](docs/screenshots/burma.jpg)
+
+<img src="docs/screenshots/menu.png" width="480" alt="The main menu, 640x480 as in the original">
+
+*Our build on Windows 11: two missions in 1920x1080 (the original stops at 1024x768) and the main menu, which stays 640x480 and is
+scaled to the window. A click on the big face at the bottom right shows or hides the portraits at the top left.*
+
 ## Status
 
 | | Status |
