@@ -63,15 +63,14 @@ Unlike Windows:
 - [ ] By hand: the wheel and a trackpad, full screen and back, the close button, how even the scrolling looks, the menus' moving parts
       (they are drawn without any wait), a mission to its end.
 - [ ] Listening: the sound was only measured.
-- [ ] **On the PC, build again** (`build.cmd`). The lifted code takes its sin, cos and atan2 from `x87math.c` there as well now. That was written on
-      the Mac and has not been built on Windows. If it makes trouble, `-DCOMM2_X87_MATH=OFF` brings Microsoft's functions back.
-      In a 32-bit developer prompt in `pcrecomp\runtime\recomp32`: `cl /O2 x87math_selftest.c x87math.c`, then run it. It has to say
-      "the same as on other systems", and it says how often the processor's own instructions differ.
+- [x] The PC, built again and tested by script on 2026-12-29 with `x87math.c`: nothing broke ("Windows after the Mac port" in `docs/plan.md`). A Mac
+      should play with this build, not an older one. `-DCOMM2_X87_MATH=OFF` brings Microsoft's functions back if they are ever wanted.
 - [ ] A Mac with that PC: Training Camp 2, both on the same line of the connection menu, both with `--check`. The log has to go on saying
       "0 not". Windows' firewall and macOS both ask about the network: allow it. (The same with the Windows program under Wine and CrossOver on
       the Mac, either of them as the host: done, all turns the same.)
 - [ ] A Mac with the original Windows game on a real PC. In CrossOver the original machine code with Microsoft's own DirectPlay stayed the same as
-      the Mac's, as player and as host (`docs/plan.md`). Left: the original takes sin and cos from the processor, and a real one was not measured.
+      the Mac's, as player and as host (`docs/plan.md`). A real processor's sin, cos, tan and atan2 differ from ours 3 to 8
+      times in a million (measured on the PC).
 
 ## 5. Rules that stay
 

@@ -36,8 +36,7 @@ full screen, F10 menu, the real mouse, CD-less paths on another machine.
 2. The wide picture is made, see "Wide picture". Left: wider than 16:9, which the user put aside.
 3. Multiplayer: works by script on one PC, see "Multiplayer". Left: two PCs, by hand, a whole mission, save and load.
 4. The Mac port is made. Left: the user's second try (the mouse), a mission to its end, and a Mac with a real PC (`docs/mac-port.md`).
-5. **On the PC: build once more** (`build.cmd`), then the first three lines of "Multiplayer" again. The lifted code now takes sin, cos and
-   the like from `x87math.c` there, too (below). That was written on the Mac and **has not been built or run on Windows**.
+5. Built again on the PC after the Mac port, and tested by script: "Windows after the Mac port" below.
 
 ## What already exists
 
@@ -323,6 +322,32 @@ Findings:
 
 Tests: `tools/mac_drive.py` in `commandos2-recomp/` (hidden runs; `--pair` for two games, `-join EXE` or `-host EXE` for a Windows build under
 Wine), on the program's own `--headless --data DIR --control FILE` (`pcrecomp/docs/MACOS.md`).
+
+## Windows after the Mac port (2026-12-29)
+
+All of it compiled again (133 steps, 4 minutes) with the changed `recomp_types.h` and `x87math.c`; the lifter had not changed, so no new lift. By script, hidden:
+
+| What | Result |
+|---|---|
+| `x87math_selftest.c`, cl, /O2 and /Od | the same checksums as on the Mac. This processor's own fsin gives another double 4 times in a million, fcos 3, fptan 6, fpatan 8; at most one last place |
+| Imports, `check_msvc_code.py` | 0 unresolved; the 4 known places, no new one |
+| Movies, menus, sound | as before; peaks 0.15 to 0.7 |
+| Training Camp 1 beside the original code (`--native`) | the same pictures: selected, portraits, crawled to the same place |
+| Pace | 40.0 ms from picture to picture; work 4.6 ms at 640x480, 14 ms at 1920x1080 |
+| River Kwai at 1920x1080 | portraits, zoom with the wheel; the same as the exe from before |
+| Saves | quicksave, quickload, a named save made by the exe from before |
+| `--dptest`, all four pairs of ours and Microsoft's | 400 of 400, 0 wrong |
+
+Training Camp 2, two games, `--check`, three orders each time:
+
+| Host | Player | Turns compared |
+|---|---|---|
+| ours, 1920x1080 | ours, 1280x720 | 732, all the same |
+| ours, our DirectPlay | original code, Microsoft's | 733, all the same |
+| original code, Microsoft's DirectPlay | ours, our DirectPlay | 659, all the same |
+
+`--dptest` against Microsoft's host needs 15 seconds: it takes 5 to open, and 9 were too few for all 400 (none was wrong). Not checked: a visible
+window, the real mouse, full screen, and a Mac with this PC.
 
 ## Multiplayer (2026-12-29)
 
