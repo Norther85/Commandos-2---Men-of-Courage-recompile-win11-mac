@@ -1,0 +1,298 @@
+# Commandos 2: Men of Courage: findings, state, next step
+
+## State (2026-12-28)
+
+Windows: the lifted game boots, plays its movies, has sound, starts a mission, takes orders, saves,
+loads and exits. Everything below was checked **by script only** (hidden window, `tools/drive.sh`;
+pictures looked at by Claude). 
+The user played it by hand in a window on 2026-12-28: "game works, video works, audio works, all works except"
+hiccups and lost pictures, from the menu into the mission. Fixed (below), and confirmed by the user on 2026-12-29: "game is running smooth".
+The log of that run (`--pace`) has no late picture outside loading (up to 1.4 s).
+No Mac port.
+
+| What | Result | Evidence |
+|---|---|---|
+| Import binding | 0 unresolved (169 native, 39 shimmed) | `--dry-run` |
+| First start | "Measuring performance" about 20 s, then writes `OUTPUT\COMM2.CFG` | run `boot` |
+| Movies | DataEI, DataRO, DataLE00 (Eidos, Pyro, intro) show; Esc skips | `menu` |
+| Menus | main, players, missions, load, save, options, in-game, notebook | `sp`, `s1`, `a1`, `b*` |
+| Sound | peak 0.4 to 0.9 in movies, menu and mission (session meter; muted, so not listened to) | `tools/audio_meter.c` |
+| Training Camp 1 | briefing with talking heads, patrols, zoom, scrolling, split views (F3 to F6) | `m1`, `a2` |
+| Commando | selected with the right button, walks and crawls, is seen, shot at and wounded | `f2`, `h1` |
+| Saves | quicksave and a named slot; both load, also in a fresh process | `h1`, `c1`, `c2` |
+| 1024x768 | menu and mission | `c3` |
+| Exit | in-game menu, main menu, `ExitProcess(0)` | `d2` |
+| Speed | 25.4 pictures a second in the mission (381 in 15 s), one core 14% busy | `q2` |
+| `build.ps1` | check, all stages from scratch (7 min; movies were there already), install into a scratch copy, the installed exe starts from its own folder, restore gives the original back (checksum) | `work\ps.log`, `in` |
+
+Not checked: a pistol shot (the pointer showed the "no" sign at that distance and nothing was fired), a
+mission to its end, the installer `.exe` as the script's only input, any mission but Training Camp 1, 800x600 in a mission, multiplayer, a visible window,
+full screen, F10 menu, the real mouse, CD-less paths on another machine.
+
+## Next steps
+
+1. By hand: full screen, a whole mission, the missions after it.
+2. The wide picture is made, see "Wide picture". Left: wider than 16:9, which the user put aside.
+3. Multiplayer: works by script on one PC, see "Multiplayer". Left: two PCs, by hand, a whole mission, save and load.
+4. The Mac port: `docs/mac-port.md` has the steps, what is missing and what to watch.
+
+## What already exists
+
+Looked for on 2026-12-28 by web search and in the user's own repositories.
+
+- No recompilation or decompilation of this game was found.
+- https://github.com/dakk/opencmd2: an open source engine for the game's data, in OCaml by its build files.
+  Last commit 2020-07-16. It does not say that anything is playable; no licence file found.
+- *Commandos 2 - HD Remaster* (2020) is a commercial remake.
+- cnc-ddraw lists Commandos 2 as supported (a DirectDraw wrapper for the original exe). A widescreen patch
+  is mentioned in Steam's forum; its source was not found. PCGamingWiki could not be read (HTTP 403).
+- The user's `commandos-engine` and `commandos-bel` are engines for the first game only.
+
+## The program
+
+`comm2.exe` from `setup_commandos_2_-_men_of_courage_1.20_(23265).exe` (GOG id 1207662213):
+8,192,056 bytes, sha1 `7b3eb230100544efe3876851e32845695159c1c6`,
+sha256 `f4ca330c86ad3fad293a26ba2d3425dbb69002494e6fb524e13936fcb60253be`.
+
+- Linked 2001-10-02, linker 6.0 (Visual C++ 6), static CRT. Base 0x00400000, entry 0x008F7599,
+  SizeOfImage 0x821000, relocations present. No packer (`.text` entropy 5.96), no sign of copy protection.
+- 208 imports: KERNEL32, USER32, GDI32, COMCTL32 (#17), comdlg32, ADVAPI32 (registry, read only), ole32,
+  WINMM (`timeGetTime`), IMM32, DDRAW, DSOUND (#1), DINPUT, DPLAYX (#4). No DLLs of its own. GUIDs of DirectDraw 2, 4 and 7,
+  DirectInput 7, DirectPlay 4 and DirectSound 3D are in the data.
+- GOG's installer also sets registry keys, runs `directplay.cmd` and installs a compatibility database
+  (DWM8And16BitMitigation, WINXPSP3). None of it is needed here: the keys come from `commandos2.reg`.
+- `DATA\WOFIP\*.pop` are `.avi`: Indeo 5, 640x480, 25 a second, PCM 22050 Hz stereo.
+- Files are first looked for loose, then in `DATA.PCK` and `DATA2.PCK`: "failed, error 2" in the log is normal.
+
+| Address | What |
+|---|---|
+| 0x4024A0 | main; mutex at 0x4024B4, leaves when it exists already |
+| 0x421140 / 0x421AC0 / 0x4212E0 | video Init / Restore / its log (made a host function, prints `[video]`) |
+| 0x415AA0 / 0x415B00 | assert / fatal error (MessageBox) |
+| 0x4EBE90 / 0x4EC740 | `COMM2.CFG` read / defaults (`.MODOVIDEO` 0, 1, 2 = 640, 800, 1024) |
+| 0x8D5E00 | registry |
+| 0x908690 | DirectSoundCreate thunk |
+| 0x913590 / 0x9136E8 | movie open through IAMMultiMediaStream / its path widened (the host swaps the file here) |
+| 0x40EE90, 0x410D20, 0x415280 | mouse |
+| 0x8D23C0 | DirectPlay |
+
+## Toolkit: which copy, and why
+
+`pcrecomp/` is **EarthSiege 2's** copy (taken 2026-12-28), compared file by file with the others:
+
+- It is Robin Hood's (the newest whole one) plus `tools/check_msvc_code.py`, `/d2SSAOptimizer-` in
+  `cmake/pcrecomp_gen.cmake` and the presenter's Ctrl keys.
+- Desperados has only Mac, OpenGL, SDL2 and Visual C++ 2013 parts more, and `PCRECOMP_FAULTTRACE`. Its SSE2 shims are here already.
+- Commandos Ammo Pack has `native32_dd_mode` more. Not brought over yet.
+
+Local fixes in `pcrecomp/` (for the other projects and upstream):
+
+- `native32_dd_at_once` (`runtime/native32/native32.c`, `.h`): each Blt or Flip to the primary is shown at once and the
+  game never waits in `native32_dd_flush`; a lock of the primary is not a new picture. See "Hiccups" below. Other games
+  that use `native32_dd_fps(60)`, lock the primary and look at their messages often may have the same fault.
+
+ The host started from Robin Hood's `host.c`, with the window and
+pointer handling of Commandos Ammo Pack and the sound fix of The Longest Journey.
+
+## Lift
+
+45,792 functions in the catalogue, 45,803 lifted, **0 lift errors**, 16 instructions not implemented (cli, insb,
+hlt and the like: data read as code), 261 bodies without a terminator, 115 files.
+
+Many of the odd bodies are text read as pointers (0x00430049, 0x006E0041 are UTF-16 letters): extra code
+that is never reached, not missing code. The 261 were not checked one by one.
+
+Gaps: 83.0% of `.text` is covered, the rest is mostly padding and jump tables. About 2,000 pieces look like
+functions and are not in the catalogue. They look like dead code: with the relocations as the list of all
+pointers, no catalogued code calls them and none is pointed at, except jump tables and `__except` blocks.
+All 12 `__except` blocks of the C runtime are landing pads in the generated code. Not compared with Ghidra's list.
+
+`check_msvc_code.py` names 4 places (sub_0044F0E5, sub_0044F0F0, sub_0090A020, sub_0090A3A0). sub_0044F0F0 was
+disassembled and is right (`mov [esp+ecx+30h],0` then `eax = esp+30h`); the others show the same pattern in the
+checker's lines but were not disassembled. The check compares patterns only.
+
+## Findings
+
+- **Movies.** No Indeo decoder on this Windows 11 (build 26300): the game's movies cannot play. `tools/movies.py`
+  writes them again as Motion JPEG; `shim_MultiByteToWideChar` gives the game the new file.
+- **No sound outside the movies.** Measured 0.000 in the menu and the mission, while movies had 0.87. DirectSound silences
+  buffers without DSBCAPS_GLOBALFOCUS when the game's window is not in front, and here the presenter's is.
+  `ds_CreateSoundBuffer` adds the flag; afterwards 0.4 to 0.9.
+- **One core always busy.** `sub_00415140` is wait(float ms), called for the rest of each picture's time (0x00454999,
+  0x00454B43); it asked QueryPerformanceCounter until the time was up. The host's version sleeps until 2 ms before the
+  end: 0.96 cores became 0.14, with the same 381 pictures in 15 s before and after.
+- **Hiccups.** The game shows a picture with one Blt and then locks and unlocks the primary, 0.2 ms later. The toolkit took both for
+  pictures, and `native32_dd_flush` (called at every PeekMessage) held them to 60 a second by waiting up to 17 ms. With a
+  real mouse moving there is a message at nearly every look, so the game's step was held up or did not run at all. Hidden
+  tests send no mouse messages and showed an even 40.0 ms. Made visible with `jiggle 9000` (`WM_MOUSEMOVE`, up to 1000 a second)
+  and `--pace`: before, a picture each 16.7 ms and no step of the game; after `native32_dd_at_once`, 40.0 ms, at most 40.1.
+  `--fps 60` brings the old way back.
+- **A hitch at each click back into the window.** WM_ACTIVATEAPP (0x004537B0) sets the full-screen mode again and makes every surface
+  anew. `active_proc` passes on only the first one. In a visible run no picture came for 21 s after such a `Restore()`; not
+  explained for certain (the message flood or this).
+- **25 pictures a second on a 60 Hz display.** The game's step is 40 ms, so a picture stays for 2 or 3 refreshes: scrolling is
+  never quite even there, and the game's own pointer moves 25 times a second. 75, 100, 125, 150 or 175 Hz would divide evenly.
+- **One start only.** The game leaves at once when its mutex exists. `--headless` gives it a name of its own, so tests can
+  run side by side, each with its own `--game` folder (hard links to the big files, own `OUTPUT`).
+- **Nobody could be selected** in the first tests. Not a fault: the *right* button selects. `--native` (the original code
+  in the same host) showed the same picture, which ruled out the lift.
+
+## How to test
+
+`bash tools/drive.sh NAME SECONDS "line" ...`, or `bash tools/mission.sh NAME SECONDS "line" ...`, which goes into
+Training Camp 1 first. From the start to a commando under orders in Training Camp 1:
+Esc three times (2 s apart), `click 319 194`, `click 220 117`, `click 308 465`, `click 120 103`, `click 318 463`, 5 s, Esc,
+`rclick 80 298`, `dclick 300 380`. In the in-game menu (Esc): quickload 170, quicksave 210, load 290, save 330 (x 314); OK in
+the question is 238 267. These are for 640x480.
+
+## Commandos' portraits at the top left: off at every mission start (2026-12-29)
+
+Not lost by the wide picture: the original code (`--native`, 640x480) starts without them too. They are the game's
+`GRUPO_CARAS` (interface group 1, `GESTORCARAS` at 20,0 in `DATA\INTERFAZ\INTERFAZ.MSB`). The interface object keeps a byte per
+group: +5 the whole interface, +6 the portraits; 0x0049A91B clears +6 at the start of a mission, 0x0049E6A0 shows the group
+only when both are set. 0x0049CF37 flips +6: a left click on the big portrait at the bottom right (`CARASELECCIONADA`; with
+nobody selected its empty place, `CARASINDEFINIR`, by the code). `TOGGLE_INTERFAZ` (the key left of 1) flips the whole
+interface. `CARAS3D` in `COMM2.CFG` does not bring them. Checked by script with the click: original code and ours at
+640x480, ours at 1920x1080.
+
+## Wide picture, and the "HD v2.0" patch (2026-12-29)
+
+The user's `patch/Commandos_2_-_Men_of_Courage_HD_v2.0.rar` (1.6 GB, not in git; never run, only unpacked with 7-Zip) was
+analysed. Almost nothing in it is needed:
+
+- It is a whole copy of the game (GOG files, English 1.43 GB, Russian 170 MB) with "HD Project 1.0" on top. Compared by CRC with
+  our files and the contents of our two `.PCK` (folders nested inline: 48-byte entries, name 36, type 0 file / 1 folder / 255 end,
+  size, offset): all mission maps, animations and mission pictures are the same. Changed: menu and briefing backgrounds
+  (640x480 to 1400x1050, for a 4:3 screen), fonts, briefing texts, 7 sounds, some interface texts.
+- `Commandos 2 HD Project.exe` is **our exe** (same link time) with 24 edits in the code, 518 bytes, and 383 bytes of new code. The
+  size of the picture is read from `DATA/VAR.DAT` (`SCREEN_WIDTH`, `SCREEN_HEIGHT`, `FIX_MENU_RESOLUTION`) in place of the
+  answers of 0x004ECF30, 0x004ECF80, 0x004ECFD0, 0x004ED010, 0x004ED070 (the mission) and 0x004ED050, 0x004ED060 (the menus).
+  `FRAME_RATE` goes to +0x5B0 of the object at 0x005185BD (25 in the original). The other edits are not all understood
+  (0x00508165 and 0x005081B9, a list search; 0x005A5A2B, 0x005CCF38, 0x006BF224, limits of 1 made 0; 0x0045DCC5, 0x0046283C).
+  `Comm2.exe` there is a .NET starter, `DDraw.dll` and `dxgi.dll` are dgVoodoo and ReShade: not needed, we have a presenter.
+- Ours: `--size WxH` (`host.c`, the same five functions as host bodies). The menus stay 640x480 and are scaled. Its exe has none
+  of the fixes below.
+
+**Limits of the original that a wide picture ran into**, all in `tools/rebase.py` (`PATCHES`, `widen`), before the lift:
+
+| Where | Was | Seen as | Now |
+|---|---|---|---|
+| 0x00BA7B98, the tiles of one row | 32 pointers (2048 pixels); after it the scratch of the tile decoder 0x0095D330 | crash in 0x0095DC70 at 3440 | 1024, at 0x00BDD000 (in `.reloc`) |
+| frames of 0x0095EF80 and 0x0095F7F0 (zoomed map) | 24 columns, 24 rows | crash in 0x0095F7F0 at 1920, zoomed out | 200 columns, 64 rows |
+| 0x009522CE, the store of loaded tiles | at most 24 columns times the rows | black map from tile 24 x rows on, wrong tiles at the right edge | at most 200 columns |
+
+`CARGADINAMICA 0` (no streaming) crashes at once in 0x00953810 at 2560x1080 (the original size was not tried): leave it at 1.
+`MEGACACHE` and `NUMENTRADASCACHE` make no difference to the black map.
+
+The size is picked in the F10 menu ("Mission picture", `mission=` in `commandos2_recomp.ini`) and used from the next start.
+
+Tested hidden with an unlocked player from a savegame pack of the user's (profile TAGMAN, all missions open; saves 68, 71, 72 are
+there, the other names in its list have no file): Night of the Wolves, Target: Burma and Bridge over the River Kwai at 1920x1080
+or 2560x1440: whole map at every zoom tried, no late picture after loading (work 5 to 23 ms, at most 38 of the 40), commando
+selected and sent, scrolling, split views F3, F5 and F6, quicksave and quickload, two of the pack's saves (Paris) at 1920x1080. 640x480 as before.
+The user looked at 1920x1080 and 2560x1440 by hand (2026-12-29): both look good, zoom with the numpad works.
+
+**The mouse wheel zooms** (`wheel_turn`, `wheel_step` in `host.c`): the game has no wheel, only ZOOM_IN and ZOOM_OUT (numpad + and -,
+`MAPEADOINPUT.MSB`) and asks `GetKeyState` for them. One notch is one press of 60 ms, at most 4 waiting. Tried first, without
+effect: the key as a message (posted, or given to the window's procedure), through DirectInput, through `GetAsyncKeyState`.
+Tested hidden at 640x480, 1920x1080 and 2560x1440 (`wheel N` in `--control`); a real wheel: not yet.
+
+Known: at 2560x1440 the buttons and panels are small (they are drawn 1:1). Training Camp 1 is a map of about 1050x725: black around
+it until zoomed in. The 3D view from the top of the Eiffel tower (save 72) shows the ends of its backdrop left and right. Wider than 16:9:
+2560x1080 and 3440x1440 no longer crash, but were not looked at again after the last fix; the user put them aside.
+
+## Multiplayer (2026-12-29)
+
+Works, by script: two hidden games on one PC, Training Camp 2, about 20 seconds of play each time. **Not tested: two PCs, by hand,
+three or more players, a whole mission, quicksave and quickload, chat, a player leaving.**
+
+- DirectPlay 4 over TCP/IP, from Windows (`dplayx.dll`, the optional feature DirectPlay; it is on here). TCP 47624 to find a
+  session, then 2300 and up between the players; UDP 47624 and 2350. The firewall has to let `commandos2.exe` in.
+- Lockstep: each player's orders for a turn (one turn a picture, 40 ms) go to the host, which passes them on. Every game computes the
+  whole mission itself. A message begins with its kind, 0 to 0x1F, named in the table at 0x00B46D20: 8 start, 0x13 leave the
+  briefing, 0x18 orders, 0x1D end of a voice line, 0x1F `SEND_CRC`, switched off by
+  default ("Are the missions the same?" below).
+- **Both have to pick the same line in the connection menu.** "LAN" gives orders 5 turns ahead, "Internet" 8. With a host on LAN and a
+  player on Internet the lobby works, but turns 5 to 7 never come: "Waiting for other players" for ever. The original code does the
+  same (`--native`).
+- The mission starts only when every commando has a player. One Esc skips the introduction for all.
+- **Any size of picture, a different one for each player**: 1920x1080 with 1280x720, and with the original's 640x480. Unlike
+  Commandos 1 nothing had to be done: the size is each game's own (0x004ECF30...) and not sent.
+- Orders seen on both screens, the commando in the same place: from the host (ours with ours), and from the joining player (ours, with
+  the **original code** as the host).
+- Two games started at the same moment read `commandos2.reg` while the other wrote it, and one ended. Now one at a time (a mutex).
+- Tests: `--net` writes every message to the log; `peek ADDRESS OFFSET ...` in `--control` reads through pointers.
+
+### A Mac with a PC
+
+Looks possible. Point 1 is made, on Windows (below); the rest is not. The model is Dungeon Siege (DS, `docs/directplay.md`): its Mac version has a DirectPlay of its own
+that sends the same packets as Microsoft's, so the **unmodified Windows game** plays with it. (There the Windows side ran in CrossOver;
+a real PC was still to be tried.) Needed here, besides the Mac port:
+
+1. **The same for DirectPlay 4.** DS's is DirectPlay 8, client and server over UDP: another protocol, so its code does not fit. What
+   carries over is the way: COM interfaces on top, sockets and a network thread below, a self-test, and comparing with Microsoft's DLL.
+   DirectPlay 4 is published by Microsoft as well: [MC-DPL4CS] (sessions, players, messages; TCP and UDP) and [MC-DPL4R] (its
+   reliable mode, which this game switches on: flag 0x2000). Wine's developers write a `dplayx` from the same documents and report playing with
+   Microsoft's (its code is LGPL: to compare with, not to copy). The game uses about 20 methods, all called from 0x008D2280 to
+   0x008D3E50: EnumConnections, InitializeConnection, EnumSessions, Open, CreatePlayer, Get/SetSessionDesc, EnumPlayers, Receive
+   (polled) and SendEx (always guaranteed).
+   This replaces the first idea, a protocol of our own: that would have shut out the original Windows game.
+   Make it on Windows first: ours in one game, Microsoft's in the other, on one PC, with the tests that exist already (`--net`).
+2. **The same arithmetic on both.** This DS did not have to solve in full: there the host tells the others where everything is. Here
+   each game computes the mission itself, so every sum has to be equal to the last bit. DS's fault (single precision, rounded towards
+   zero: `fp_set_cw`) is not expected here: the only control words seen set are the C runtime's own, for a moment, else 0x027F.
+   Open: sin, cos and atan2 (some 660 to 800 uses each), which macOS may round differently. First measure on a Mac, over many values,
+   then replace them on both sides if they differ. The unmodified Windows game uses the processor's own fsin, fcos and fpatan, so
+   against that one ours must give the same results as the processor.
+3. A check that compares the two missions while playing. Made: `--check`, below.
+
+### Our own DirectPlay 4 (2026-12-29)
+
+`pcrecomp/runtime/dplay4`, its README has what was found out about the protocol. `--dplay ours` or `--dplay ms` chooses; without it
+Microsoft's is used, and ours where Windows does not have DirectPlay (that case itself is not tested: the feature is on here).
+
+Test without the game: `commandos2.exe --dptest host|join ours|ms ADDRESS SECONDS` (it is in this program because the firewall lets it
+in). 400 messages of 8 to 12000 bytes, each sent back, every byte checked, all on one PC:
+
+| Host | Player | Result |
+|---|---|---|
+| Microsoft | Microsoft | 0 wrong, 71 ms there and back |
+| ours | ours | 0 wrong, under 1 ms |
+| Microsoft | ours | 0 wrong, 3 ms |
+| ours | Microsoft | 0 wrong, 6 ms |
+| ours | ours and ours; Microsoft and ours | 0 wrong |
+| Microsoft | ours and ours; ours and Microsoft | 0 wrong |
+| ours | Microsoft and Microsoft | fails, on one PC (see the README there) |
+
+With 10% of the packets lost both ways: 0 wrong; 34 ms ours with ours, 91 ms with Microsoft as host. With ours as host and Microsoft
+as player nothing wrong either, but slow with the big messages: 342 of 400 in 12 s (with 5% lost: all, 64 ms). The game's own
+messages in a mission are small, 14 to 53 bytes. A player of ours whose program dies is reported at once; a Microsoft one is not.
+
+In the game (Training Camp 2, LAN, `work/pair.sh`, pictures and `--net`): ours as host with the original code and Microsoft's DLL as
+player, and the other way round. In each, three orders of our player arrived and the commando lay in the same place on both screens,
+after some 650 turns. The first runs showed nothing: the clicks were made for another size of picture and no order was sent.
+
+Failures on the way: command and version swapped in the header (ours understood itself, Microsoft's did not); two players asking in the
+same millisecond got the same number; sending to all guessed ports at once reached another player's program.
+
+### Are the missions the same? `--check` (2026-12-29)
+
+The game has this check itself, switched off: `.USAR_COMPROBACION_CRC 0` in `OUTPUT\COMM2.CFG`, the byte at `[0x00B58490]+0xAC`. With
+it on, each turn 0x00472020 calls 0x00472440, which puts together two lists of the world (`[0x00B64A28]+0x54C` and `+0x1D0`; of the
+second the position, +0xE4, and +0x104 of each object) and 0x0041EA80 makes two 32-bit sums of them, by XOR, no CRC. They go out as
+message 0x1F: turn, two sums. 0x00473295 and 0x00473DF5 compare (`+0x55` of the object that runs the turns), and 0x00474710 writes
+`!!!!DES-SINCRONIZACION!!!!` on the screen. It covers where everybody is, not the random numbers or health: those show once somebody
+moves differently.
+
+`--check` switches it on without writing it into the settings, and says `[check] turn N: M turns the same` in the log, and the first
+turns that were not. Every player needs it on; with one alone nothing is compared, no line is written, and no false alarm was seen.
+
+By script, one PC, Training Camp 2, three orders given in each run:
+
+| Host | Player | Result |
+|---|---|---|
+| ours, 1920x1080 | ours, 1280x720 | 655 turns, all the same (counted from both logs by `work/crc.py`) |
+| original code (`--native`), Microsoft's DirectPlay | ours, our DirectPlay | over 500 turns, all the same |
+| ours | ours, last bit of one position changed (`poke`) | found in that turn by both, text on the player's screen |
+
+So the lifted code computes the same as the original to the last bit there. Some 25 seconds of one mission: longer play is to be tested by hand.

@@ -1,0 +1,23 @@
+{
+  "$schema": "https://recomp.fyi/schema/v1.json",
+  "game": "Commandos 2: Men of Courage",
+  "system": "PC (Windows)",
+  "type": "recomp",
+  "original": [
+    {
+      "revision": "GOG 1.20 (23265)",
+      "serial": "1207662213",
+      "sha1": "7b3eb230100544efe3876851e32845695159c1c6"
+    }
+  ],
+  "status": "exploring",
+  "toolchain": "Pcrecomp",
+  "approach": "Static x86-to-C recompilation of the game's exe, with a native host",
+  "maintainers": [
+    {
+      "name": "Norther85",
+      "link": "https://github.com/Norther85"
+    }
+  ],
+  "notes": "Windows: boots; movies, menus, sound, the first training mission and saves work. Played by hand briefly. A few other missions start and take orders, wide pictures up to 2560x1440 and multiplayer on one PC work, by script. No Mac port yet."
+}
